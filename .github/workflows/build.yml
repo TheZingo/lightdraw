@@ -1,0 +1,65 @@
+# Builds the firmware on every push and pull request (download it from the
+# run's "Artifacts"). Pushing a tag like v1.2.0 also publishes a GitHub
+# release with the firmware files attached.
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create releases
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      # intelhex: esptool needs it to build bootloader.bin (see AGENTS.md)
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio intelhex
+
+      - name: Build
+        run: pio run -e esp32dev
+
+      - name: Collect files
+        run: |
+          mkdir dist
+          b=.pio/build/esp32dev
+          cp $b/lightdraw-esp32dev-merged.bin dist/lightdraw-esp32dev-merged.bin
+          cp $b/firmware.bin dist/lightdraw-esp32dev-firmware.bin
+          cd dist && sha256sum *.bin > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lightdraw-firmware
+          path: dist/
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            **First install** (or to reset a board): flash `lightdraw-esp32dev-merged.bin` at offset `0x0`, e.g. in the browser with https://espressif.github.io/esptool-js/ or with
+            `esptool.py --chip esp32 write_flash 0x0 lightdraw-esp32dev-merged.bin`
+            This also clears saved Wi-Fi, LED layout and color settings.
+
+            **Update** of a board that already runs LightDraw: flash `lightdraw-esp32dev-firmware.bin` at offset `0x10000`. Saved settings are kept.

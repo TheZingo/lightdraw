@@ -1,646 +1,1055 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta charset='utf-8'>
-    <meta http-equiv='X-UA-Compatible' content='IE=edge'>
+    <meta charset="utf-8">
     <title>Light Draw</title>
-    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1020">
+    <link rel="icon" href="/favicon.ico">
     <style>
-        html, body { 
-            overflow: hidden; 
-            margin: 0 !important; 
-            padding: 0 !important;
+        :root {
+            --text: #e8ecf5;
+            --muted: #98a2b8;
+            --accent: #7cc4ff;
+            --panel: rgba(20, 26, 43, 0.72);
+            --panel-solid: #141a2b;
+            --border: rgba(255, 255, 255, 0.09);
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-right: env(safe-area-inset-right, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-left: env(safe-area-inset-left, 0px);
         }
-        body { 
-            background-color: #778899; 
-            font-family:  helvetica, sans-serif;
-            touch-action: none;
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html, body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+        }
+        body {
+            background: radial-gradient(ellipse at 50% 35%, #1c2744 0%, #0b1020 72%) fixed;
+            color: var(--text);
+            font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
         }
-        .colorbox {
-            width:40px; height:40px; border: 1px solid black; 
-            display:block; 
-            float:left; 
-            border-radius: 50%; 
-            position:relative;
-            box-shadow: 3px 3px 2px rgb(71, 71, 71);
-            margin-left: 0px;
-            margin-top: 5px;
-            margin-bottom: 20px;
-            cursor: pointer;
+        #canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;   /* all gestures on the canvas are handled by the page */
+            cursor: crosshair;
         }
-        .color-item {
-            display: inline-grid; 
-            width:50px; 
-            height:50px; 
-            border-radius: 50%; 
-            margin: 3px; 
-            border: 1px solid black;
-            cursor: pointer;
+        #canvas.can-pan { cursor: grab; }
+        #canvas.panning { cursor: grabbing; }
+        #canvas.mapping { cursor: copy; }
+
+        .panel {
+            position: fixed;
+            z-index: 10;
+            background: var(--panel);
+            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
-        .chcolor {
-            position:absolute;
-            background: #cccccc;
-            border-radius: 100%;
-            top: -10px;
-            right: -5px;
-            width: 18px;
-            height: 18px;
-        }
-        .activeColor {
-            border: 2px solid white;
-        }
-        #colorPalette {
-            position:absolute; right:10px; top: 20px;
+        button { font: inherit; color: inherit; }
+        button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .icon-btn {
+            width: 40px;
+            height: 40px;
             display: grid;
-            grid-template-columns: 1fr;
-            grid-template-rows: repeat(6, 1fr);
+            place-items: center;
+            padding: 0;
+            border: 0;
+            border-radius: 12px;
+            background: transparent;
+            cursor: pointer;
         }
-        #toolPalette {
-            position:absolute; 
-            bottom:.4rem; 
-            left: 1rem; 
-            z-index: 200; 
-            height: 60px; 
-            width: 10rem;
-            display: flex;
-            flex-direction: row;
-            align-items: center;
+        .icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
+        .icon-btn:active { background: rgba(255, 255, 255, 0.14); }
+        svg.icon {
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
         }
-        #colorPicker {
-            background-color: #e7e7e7; 
-            display:grid; 
-            grid-column-gap: 10px; 
-            grid-row-gap: 10px; 
-            grid-template-columns: auto auto auto; 
-            position: absolute; 
-            top:10px; 
-            right: 70px; 
-            width: 290px; 
-            height:500px; 
-            border: 1px solid black;
-            z-index: 200; 
+
+        /* menu */
+        #menuButton {
+            top: calc(12px + var(--safe-top));
+            left: calc(12px + var(--safe-left));
+            padding: 4px;
         }
         #menu {
-            position:absolute; 
-            top: 20px; 
-            left: 20px;
-            height: 20px;
-            width: 20px;
-            
+            top: calc(70px + var(--safe-top));
+            left: calc(12px + var(--safe-left));
+            min-width: 230px;
+            padding: 6px;
+            transform-origin: top left;
+            transition: opacity 0.15s, transform 0.15s, visibility 0.15s;
         }
-        #menuNav {
-            position:absolute; top:50px; left: 20px;
-            transform: translateX(-250px);
-            transition: transform 250ms ease-in-out;
-        }
-        nav {
-            background:  #4b5661cc;
-        }
-        nav ul {
-            padding: 0px;
-        }
-        nav li {
-            list-style: none;
-            padding: 20px 40px;
-            cursor: pointer;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-        }
-        nav a {
-            text-decoration: none; color: #ffffff; transition: color 0.3s ease;
-        }
-        nav a:hover {
-            color: rgb(196, 196, 196);
-        }
-        #menuNav.active {
-            transform: translateX(0);
-        }
-        .burger {
-            display: block;
-            width:30px;
-            cursor: pointer;
-            padding: 15px 2px;
-        }
-        .burger span {
-            position: relative;
-            display: block;
-            width: 30px;
-            height: 4px;
-            background: #222;
-            transition: all 0.2s ease-in-out;
-            border-radius: 4px;
-        }
-        .burger span:before, .burger span:after {
-            position: absolute;
-            background: #222;
-            content: "";
-            width: 30px;
-            height: 4px;
-            transition: all 0.2s ease-in-out;
-            border-radius: 4px;
-        }
-        .burger span:before {
-            top: -10px;
-        }
-        .burger span:after {
-            top: 10px;
-        }
-        .burger.active span {
-            background: transparent;
-        }
-        .burger.active span:before {
-            transform: rotate(45deg) translate(5px, 9px);
-        }
-        .burger.active span:after {
-            transform: rotate(-45deg) translate(5px, -9px);
-        }
-        .hideElement {
+        #menu:not(.open) {
+            opacity: 0;
+            transform: scale(0.96);
             visibility: hidden;
         }
-        .penselector {
-            background-color: black;
-            margin-right: .7rem;
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 10px 12px;
+            border: 0;
+            border-radius: 10px;
+            background: transparent;
+            text-align: left;
+            cursor: pointer;
+        }
+        .menu-item:hover { background: rgba(255, 255, 255, 0.08); }
+        .menu-item svg.icon { width: 20px; height: 20px; color: var(--muted); flex: none; }
+        .menu-item .check { margin-left: auto; color: var(--accent); visibility: hidden; }
+        .menu-item[aria-checked="true"] .check { visibility: visible; }
+        .menu-separator { height: 1px; margin: 6px 8px; background: var(--border); }
+
+        /* colors */
+        #palette {
+            top: calc(12px + var(--safe-top));
+            right: calc(12px + var(--safe-right));
+            padding: 10px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .swatch {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            border: 2px solid rgba(255, 255, 255, 0.16);
             border-radius: 50%;
             cursor: pointer;
+            transition: transform 0.12s, box-shadow 0.12s;
         }
-        .activePen {
-            border: 2px solid white;
+        .swatch:hover { transform: scale(1.08); }
+        #palette .swatch.active {
+            border-color: transparent;
+            box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 4px #fff;
         }
-        settings {
-            display: block;
+        .swatch .edit {
             position: absolute;
-            top: 0;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            background: rgba(0, 0, 0, 0.7);
-            transition: opacity 500ms;
-            visibility: hidden;
-            opacity: 0;
-            z-index: 250;
-        }
-        settings .overlay {
-            margin: 70px auto;
-            padding: 20px;
+            right: -7px;
+            bottom: -7px;
+            width: 20px;
+            height: 20px;
+            display: none;
+            place-items: center;
+            border-radius: 50%;
             background: #fff;
-            border-radius: 5px;
-            width: 30%;
-            position: relative;
-            transition: all 5s ease-in-out;
+            color: #141a2b;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
         }
-        settings.active {
-            visibility: visible;
-            opacity: 1;
-        }
-        settings .close {
-            position: absolute;
-            top: 20px;
-            right: 30px;
-            transition: all 200ms;
-            font-size: 30px;
-            font-weight: bold;
-            text-decoration: none;
-            color: #333;
-        }
-        settings .close:hover {
-            color:red;
-        }
-        
-        settings h1 {
-            padding: 0;
-            margin: 0;
-            margin-bottom: 1em;
-        }
-
-        settings .details {
+        .swatch .edit svg.icon { width: 12px; height: 12px; stroke-width: 2.5; }
+        #palette .swatch.active .edit { display: grid; }
+        .swatch.eraser {
             display: grid;
-            grid-gap: 20px;
-            grid-template-columns: repeat(2, 1fr);
-            grid-template-rows: 1em;
-            padding-bottom: 2em;
-            max-height: 30%;
-            overflow: auto;
+            place-items: center;
+            margin-top: 4px;
+            background: #000;
+            border-style: dashed;
+            border-color: rgba(255, 255, 255, 0.4);
+            color: #fff;
+        }
+        .swatch.eraser svg.icon { width: 18px; height: 18px; }
+        #picker {
+            top: calc(12px + var(--safe-top));
+            right: calc(76px + var(--safe-right));
+            padding: 14px;
+            width: max-content;
+        }
+        #picker h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+        #pickerColors {
+            display: grid;
+            grid-template-columns: repeat(6, 32px);
+            gap: 10px;
+        }
+        #pickerColors .swatch { width: 32px; height: 32px; }
+        #picker label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 12px;
+            color: var(--muted);
+            cursor: pointer;
+        }
+        #picker input[type=color] {
+            width: 36px;
+            height: 28px;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: none;
+            cursor: pointer;
         }
 
-        @media screen and (max-width: 700px){
-            settings .overlay {
-                width: 70%;
-            }
+        /* brush sizes and zoom */
+        #brushes {
+            left: calc(12px + var(--safe-left));
+            bottom: calc(12px + var(--safe-bottom));
+            padding: 6px;
+            display: flex;
+            gap: 4px;
+        }
+        .brush {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            padding: 0;
+            border: 0;
+            border-radius: 12px;
+            background: transparent;
+            cursor: pointer;
+        }
+        .brush:hover { background: rgba(255, 255, 255, 0.08); }
+        .brush.active { background: rgba(255, 255, 255, 0.16); }
+        .brush span { display: block; border-radius: 50%; background: var(--text); }
+        #zoom {
+            right: calc(12px + var(--safe-right));
+            bottom: calc(12px + var(--safe-bottom));
+            padding: 6px;
+            display: flex;
+            align-items: center;
+            gap: 2px;
+        }
+        #zoomLevel {
+            min-width: 54px;
+            height: 40px;
+            padding: 0 4px;
+            border: 0;
+            border-radius: 12px;
+            background: transparent;
+            color: var(--muted);
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+            cursor: pointer;
+        }
+        #zoomLevel:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+
+        /* connection status */
+        #status {
+            top: calc(16px + var(--safe-top));
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 14px;
+            border-radius: 999px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #ffd28a;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        #status .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ffb547;
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+        @keyframes pulse { 50% { opacity: 0.3; } }
+
+        /* LED mapping */
+        #mapper {
+            left: 50%;
+            bottom: calc(12px + var(--safe-bottom));
+            transform: translateX(-50%);
+            width: max-content;
+            max-width: calc(100vw - 24px);
+            padding: 12px 14px;
+            text-align: center;
+        }
+        #mapper p { margin: 0 0 10px; }
+        #mapper .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+        .btn {
+            padding: 7px 14px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            cursor: pointer;
+        }
+        .btn:hover { background: rgba(255, 255, 255, 0.14); }
+        .btn:disabled { opacity: 0.4; cursor: default; }
+        .btn.primary { background: var(--accent); border-color: transparent; color: #08111f; font-weight: 600; }
+        .btn.primary:hover { background: #9dd3ff; }
+
+        /* color calibration */
+        #calibration {
+            left: 50%;
+            bottom: calc(12px + var(--safe-bottom));
+            transform: translateX(-50%);
+            width: min(400px, calc(100vw - 24px));
+            max-height: 58vh;
+            overflow-y: auto;
+            padding: 14px 16px;
+        }
+        @media (min-width: 900px) {
+            #calibration { left: calc(12px + var(--safe-left)); top: calc(70px + var(--safe-top)); bottom: auto; transform: none; max-height: calc(100vh - 160px); }
+        }
+        #calibration h3 { margin: 0 0 4px; font-size: 15px; }
+        #calibration .hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+        .segmented { display: flex; gap: 4px; padding: 3px; margin-bottom: 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+        .segmented button { flex: 1; padding: 6px 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+        .segmented button.active { background: rgba(255, 255, 255, 0.16); color: var(--text); }
+        .slider { display: grid; grid-template-columns: 92px 1fr 62px; align-items: center; gap: 10px; margin: 8px 0; }
+        .slider span { color: var(--muted); }
+        .slider output { text-align: right; font-variant-numeric: tabular-nums; }
+        .slider input { width: 100%; accent-color: var(--accent); }
+        .slider.red input { accent-color: #ff6b6b; }
+        .slider.green input { accent-color: #5fd37a; }
+        .slider.blue input { accent-color: #6b9bff; }
+        #calibration .group { margin: 14px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+        #calibration .buttons {
+            position: sticky;
+            bottom: -14px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+            margin: 14px -16px -14px;
+            padding: 10px 16px 14px;
+            background: var(--panel-solid);
+            border-top: 1px solid var(--border);
+        }
+        @media (max-width: 899px) {
+            body.calibrating #zoom { display: none; }
+            #calibration .hint.intro { display: none; }
+            #calibration .slider { margin: 4px 0; }
+        }
+        #calibration .buttons .btn:first-child { margin-right: auto; }
+
+        /* settings dialog */
+        dialog {
+            width: min(420px, calc(100vw - 32px));
+            padding: 22px 24px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel-solid);
+            color: var(--text);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        }
+        dialog::backdrop {
+            background: rgba(5, 8, 16, 0.6);
+            -webkit-backdrop-filter: blur(3px);
+            backdrop-filter: blur(3px);
+        }
+        dialog h2 { margin: 0 0 16px; font-size: 18px; }
+        dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 18px; margin: 0; }
+        dialog dt { color: var(--muted); }
+        dialog dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-all; user-select: text; -webkit-user-select: text; }
+        dialog .icon-btn { position: absolute; top: 12px; right: 12px; }
+
+        @media (max-width: 480px) {
+            #palette { gap: 10px; padding: 8px 6px; }
+            #palette .swatch { width: 32px; height: 32px; }
+            #picker { right: calc(64px + var(--safe-right)); }
+            #pickerColors { grid-template-columns: repeat(4, 32px); }
         }
     </style>
 </head>
 <body>
-    <canvas id="drawCanvas" width="300" height="500"></canvas>
-    <div id="colorPalette"></div>
-    <div id="colorPicker" class="hideElement"></div>
-    <div id="toolPalette"></div>
-    <div id="menu">        
-        <a href="#" id="menubutton" class="burger"><span></span></a>
-    </div>
-    <div id="menuNav">
-      <nav>
-        <ul>
-        <li><a href="#" id="action_mirror">Mirror</a></li>
-        <li><a href="#" id="action_alloff">All Off</a></li>
-        <li><a href="#" id="action_settings">Settings</a></li>
-        </ul>
-      </nav>
-    </div>
-   <div id="offline-indicator" class="hideElement" style="position:absolute; right: 1rem; bottom: 1rem; width: 10rem; text-align: right;"><svg width="2em"  viewBox="0 0 320 147" version="1.1" xmlns="http://www.w3.org/2000/svg"  style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g transform="matrix(1,0,0,1,-107,-115.659)">
-        <path d="M245.734,125.301L235.072,147.5L148.5,147.5C125.596,147.5 107,166.096 107,189C107,211.904 125.596,230.5 148.5,230.5L195.21,230.5L191.618,237.979C187.556,246.437 191.124,256.602 199.582,260.664C208.04,264.726 218.204,261.157 222.266,252.699L276.382,140.021C280.444,131.563 276.876,121.398 268.418,117.336C259.96,113.274 249.796,116.843 245.734,125.301ZM288.266,252.699L342.382,140.021C346.444,131.563 342.876,121.398 334.418,117.336C325.96,113.274 315.796,116.843 311.734,125.301L257.618,237.979C253.556,246.437 257.124,256.602 265.582,260.664C274.04,264.726 284.204,261.157 288.266,252.699ZM338.79,147.5L298.928,230.5L385.5,230.5C408.404,230.5 427,211.904 427,189C427,166.096 408.404,147.5 385.5,147.5L338.79,147.5Z" style="fill:rgb(0, 0, 0);"/>
-    </g></svg> Offline
-   </div>
-   <settings>
-       <div class="overlay">
-            <h1>Settings</h1>
-            <a class="close" id="action_closesettings" href="#">&times;</a>
-            <div class="details">
-                <label>Chip Id:</label><div id="setting_value_chipid"></div>
-                <label>Wifi SSID:</label><div id="setting_value_ssid"></div>
-                <label>IP:</label><div id="setting_value_ip"></div>
-                <label>MAC:</label><div id="setting_value_mac"></div>
-                <label>LED Count:</label><div id="setting_value_leds"></div>
-                <label>LED Data PIN:</label><div id="setting_value_datapin"></div>
-                <label>Uptime:</label><div id="setting_value_uptime"></div>
-            </div>
-        </div>
-    </settings>
-    <script>
+    <canvas id="canvas" aria-label="Drawing area: draw over the LEDs to light them up"></canvas>
 
-class CanvasDraw {
-    constructor(canvasObj) {
-        this.canvas = canvasObj;
-        this.context = this.canvas.getContext('2d');
-        this.transformMatrix = this.context.getTransform();
-        this.pointHistory = [];
-        this.drawing = false;
-        this.moving = false;
-        this.lastCoors = null;
-        this.animationFrameHandle = null;
-        this.pencolor = {r: 184, g: 4, b:0 };
-        this.pensize = 30;
-        this.backgroundColor = "rgb(119,136,153)";
+    <button id="menuButton" class="panel icon-btn" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div id="menu" class="panel" role="menu">
+        <button class="menu-item" role="menuitemcheckbox" aria-checked="false" data-action="mirror">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z"/></svg>
+            Mirror view
+            <svg class="icon check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>
+        </button>
+        <button class="menu-item" role="menuitemcheckbox" aria-checked="false" data-action="numbers">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></svg>
+            Show LED numbers
+            <svg class="icon check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>
+        </button>
+        <div class="menu-separator"></div>
+        <button class="menu-item" role="menuitem" data-action="alloff">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+            All off
+        </button>
+        <button class="menu-item" role="menuitem" data-action="map">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            Map LEDs
+        </button>
+        <button class="menu-item" role="menuitem" data-action="calibrate">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+            Color calibration
+        </button>
+        <div class="menu-separator"></div>
+        <button class="menu-item" role="menuitem" data-action="settings">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+            Device info
+        </button>
+    </div>
+
+    <div id="palette" class="panel" aria-label="Colors"></div>
+    <div id="picker" class="panel" hidden>
+        <h3>Choose a color</h3>
+        <div id="pickerColors"></div>
+        <label>Custom <input type="color" id="customColor"></label>
+    </div>
+
+    <div id="brushes" class="panel" aria-label="Brush size"></div>
+
+    <div id="zoom" class="panel">
+        <button class="icon-btn" id="zoomOut" aria-label="Zoom out" title="Zoom out (-)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+        </button>
+        <button id="zoomLevel" aria-label="Fit to screen" title="Fit to screen (0)">100%</button>
+        <button class="icon-btn" id="zoomIn" aria-label="Zoom in" title="Zoom in (+)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button class="icon-btn" id="zoomFit" aria-label="Fit to screen" title="Fit to screen (0)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+    </div>
+
+    <div id="status" class="panel" role="status" hidden><span class="dot"></span><span id="statusText">Connecting…</span></div>
+
+    <div id="mapper" class="panel" hidden>
+        <p id="mapperText"></p>
+        <div class="buttons">
+            <button class="btn" id="mapperBack">Back</button>
+            <button class="btn" id="mapperSkip">Skip</button>
+            <button class="btn" id="mapperCancel">Cancel</button>
+            <button class="btn" id="mapperReset">Reset</button>
+            <button class="btn primary" id="mapperSave">Save</button>
+        </div>
+    </div>
+
+    <div id="calibration" class="panel" hidden>
+        <h3>Color calibration</h3>
+        <p class="hint intro">Choose a test pattern and move the sliders until the tree looks like the screen. Changes show on the tree right away.</p>
+        <div class="segmented" id="calPatterns">
+            <button data-pattern="white">White</button>
+            <button data-pattern="gray">Gray steps</button>
+            <button data-pattern="colors">Colors</button>
+            <button data-pattern="drawing">My drawing</button>
+        </div>
+        <label class="slider"><span>Brightness</span><input type="range" id="cal_brightness" min="1" max="255" step="1"><output id="cal_brightness_value"></output></label>
+        <label class="slider"><span>Gamma</span><input type="range" id="cal_gamma" min="1" max="3.5" step="0.05"><output id="cal_gamma_value"></output></label>
+        <div class="group">White balance</div>
+        <label class="slider red"><span>Red</span><input type="range" id="cal_red" min="0" max="255" step="1"><output id="cal_red_value"></output></label>
+        <label class="slider green"><span>Green</span><input type="range" id="cal_green" min="0" max="255" step="1"><output id="cal_green_value"></output></label>
+        <label class="slider blue"><span>Blue</span><input type="range" id="cal_blue" min="0" max="255" step="1"><output id="cal_blue_value"></output></label>
+        <div class="group">Power</div>
+        <label class="slider"><span>Max current</span><input type="range" id="cal_maxMilliamps" min="100" max="4000" step="50"><output id="cal_maxMilliamps_value"></output></label>
+        <p class="hint">Limits the total current of all LEDs; they are dimmed when the limit is reached. A USB port gives up to 500 mA; use more only with a matching 5 V power supply.</p>
+        <div class="buttons">
+            <button class="btn" id="calDefaults">Defaults</button>
+            <button class="btn" id="calCancel">Cancel</button>
+            <button class="btn primary" id="calSave">Save</button>
+        </div>
+    </div>
+
+    <dialog id="settingsDialog">
+        <h2>Device info</h2>
+        <button class="icon-btn" id="settingsClose" aria-label="Close">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <dl>
+            <dt>Chip ID</dt><dd id="setting_chipid">–</dd>
+            <dt>Wi-Fi</dt><dd id="setting_ssid">–</dd>
+            <dt>IP address</dt><dd id="setting_ip">–</dd>
+            <dt>MAC</dt><dd id="setting_mac">–</dd>
+            <dt>LEDs</dt><dd id="setting_leds">–</dd>
+            <dt>Data pin</dt><dd id="setting_datapin">–</dd>
+            <dt>Uptime</dt><dd id="setting_uptime">–</dd>
+        </dl>
+    </dialog>
+
+    <script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// The decorated object: drawing and LED positions (model coordinates)
+// ---------------------------------------------------------------------------
+
+class LEDModel {
+
+    // layout: optional positions mapped with "Map LEDs", as [[id, x, y], ...]
+    constructor(layout) {
+        this.layout = layout || [];
+        this.numLEDs = 50;
+        this.poleX = 220;
+        this.poleTop = 20;
+        this.poleBottom = 680;
+        // Horizontal branches from top to bottom: y position and left/right end
+        this.branches = [
+            {y: 75,  left: 120, right: 320},
+            {y: 245, left: 85,  right: 355},
+            {y: 405, left: 50,  right: 390},
+            {y: 560, left: 15,  right: 425}
+        ];
+        // Default route of the LED string, starting at the controller (LED 0).
+        // Without a mapped layout the LEDs are spread evenly along this path.
+        this.wirePath = [
+            {x: 220, y: 665},  // bottom of the pole
+            {x: 220, y: 75},   // top branch
+            {x: 320, y: 75},   // right end of top branch
+            {x: 355, y: 245},  // right end of 2nd branch
+            {x: 85,  y: 245},  // left end of 2nd branch
+            {x: 50,  y: 405},  // left end of 3rd branch
+            {x: 390, y: 405},  // right end of 3rd branch
+            {x: 425, y: 560},  // right end of 4th branch
+            {x: 15,  y: 560}   // left end of 4th branch (last LED)
+        ];
+    }
+
+    getLEDs() {
+        var segments = [];
+        var total = 0;
+        for (var i = 1; i < this.wirePath.length; i++) {
+            var length = Math.hypot(this.wirePath[i].x - this.wirePath[i-1].x, this.wirePath[i].y - this.wirePath[i-1].y);
+            segments.push({start: this.wirePath[i-1], end: this.wirePath[i], from: total, length: length});
+            total += length;
+        }
+        var leds = [];
+        for (var id = 0; id < this.numLEDs; id++) {
+            var pos = total * id / (this.numLEDs - 1);
+            var seg = segments.find(s => pos <= s.from + s.length) || segments[segments.length - 1];
+            var t = seg.length > 0 ? Math.min(1, (pos - seg.from) / seg.length) : 0;
+            leds.push({
+                x: Math.round(seg.start.x + (seg.end.x - seg.start.x) * t),
+                y: Math.round(seg.start.y + (seg.end.y - seg.start.y) * t),
+                id: id,
+                color: '#000000'
+            });
+        }
+        // mapped positions replace the evenly spread ones
+        this.layout.forEach(([id, x, y]) => {
+            var led = leds.find(l => l.id == id);
+            if (led) {
+                led.x = x;
+                led.y = y;
+            }
+        });
+        return leds;
+    }
+
+    getDimensions() {
+        return { height: 730, width: 440 };
+    }
+
+    drawModel(context) {
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.strokeStyle = '#4b556b';
+
+        // stand: cross-shaped foot
+        context.lineWidth = 10;
+        context.beginPath();
+        context.moveTo(110, 680);
+        context.lineTo(330, 680);
+        context.moveTo(this.poleX, 680);
+        context.lineTo(this.poleX, 725);
+        context.stroke();
+
+        // pole
+        context.lineWidth = 9;
+        context.beginPath();
+        context.moveTo(this.poleX, this.poleTop);
+        context.lineTo(this.poleX, this.poleBottom);
+        context.stroke();
+
+        // branches
+        context.lineWidth = 7;
+        context.beginPath();
+        this.branches.forEach(branch => {
+            context.moveTo(branch.left, branch.y);
+            context.lineTo(branch.right, branch.y);
+        });
+        context.stroke();
+
+        // LED wire: wound around the pole and every branch, hanging between the branch ends on both sides
+        context.strokeStyle = 'rgba(255, 240, 205, 0.45)';
+        context.lineWidth = 1.2;
+        context.beginPath();
+        this.drawWound(context, {x: this.poleX, y: this.poleBottom - 15}, {x: this.poleX, y: this.branches[0].y}, 3.5, 30);
+        this.branches.forEach(branch => {
+            this.drawWound(context, {x: branch.left, y: branch.y}, {x: branch.right, y: branch.y}, 2.5, 26);
+        });
+        for (var i = 0; i < this.branches.length - 1; i++) {
+            var upper = this.branches[i], lower = this.branches[i + 1];
+            this.drawDrape(context, {x: upper.left, y: upper.y}, {x: lower.left, y: lower.y});
+            this.drawDrape(context, {x: upper.right, y: upper.y}, {x: lower.right, y: lower.y});
+        }
+        context.stroke();
+    }
+
+    // wire wound around a rod from a to b: a small wave along the line
+    drawWound(context, a, b, amplitude, wavelength) {
+        var length = Math.hypot(b.x - a.x, b.y - a.y);
+        var ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+        var steps = Math.max(2, Math.ceil(length / 3));
+        for (var i = 0; i <= steps; i++) {
+            var d = length * i / steps;
+            var offset = amplitude * Math.sin(d / wavelength * 2 * Math.PI);
+            var x = a.x + ux * d - uy * offset, y = a.y + uy * d + ux * offset;
+            if (i == 0) { context.moveTo(x, y); } else { context.lineTo(x, y); }
+        }
+    }
+
+    // wire hanging from a to b, sagging slightly outwards
+    drawDrape(context, a, b) {
+        context.moveTo(a.x, a.y);
+        context.quadraticCurveTo((a.x + b.x) / 2 + Math.sign(b.x - a.x) * 8, (a.y + b.y) / 2 + 6, b.x, b.y);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+function hexToRgb(hex) {
+    var result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? {r: parseInt(result[1], 16), g: parseInt(result[2], 16), b: parseInt(result[3], 16)} : null;
+}
+
+function rgbToHex(color) {
+    return "#" + ((1 << 24) + (color.r << 16) + (color.g << 8) + color.b).toString(16).slice(1);
+}
+
+// distance of point p to the line segment a-b
+function distanceToSegment(p, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var lengthSq = dx * dx + dy * dy;
+    var t = lengthSq > 0 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq, 0, 1) : 0;
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function loadSetting(key, fallback, isValid) {
+    try {
+        var value = JSON.parse(localStorage.getItem('lightdraw.' + key));
+        return (value !== null && (!isValid || isValid(value))) ? value : fallback;
+    } catch (e) {
+        return fallback;
+    }
+}
+
+function saveSetting(key, value) {
+    try { localStorage.setItem('lightdraw.' + key, JSON.stringify(value)); } catch (e) { /* private mode */ }
+}
+
+// ---------------------------------------------------------------------------
+// Canvas: view (zoom/pan), input and rendering
+// ---------------------------------------------------------------------------
+
+const TRAIL_MS = 450;
+
+class LightCanvas {
+    constructor(canvas) {
+        this.canvas = canvas;
+        this.context = canvas.getContext('2d');
+        this.dpr = window.devicePixelRatio || 1;
+        this.width = 0;
+        this.height = 0;
         this.model = null;
         this.leds = [];
-        this.dpi = window.devicePixelRatio || 1;
-        this.drawContent = this.drawContent.bind(this);
-        this.zoomFactor = this.dpi;
-        this.offset = {x: 0, y:0};
+        // screen = model * scale + offset (CSS pixels); mirror flips the model horizontally
+        this.view = {scale: 1, x: 0, y: 0};
+        this.fitScale = 1;
+        this.userMovedView = false;
         this.mirror = false;
-        this.pinchGesture = null;
-        this.changeListener = null;
-        this.marginright = 60;
+        this.showNumbers = false;
+        this.penColor = {r: 184, g: 4, b: 0};
+        this.brushSize = 24;
+        this.trail = [];
+        this.highlightId = null;   // LED marked while mapping
+        this.changeListener = null; // (id, color) when drawing changes an LED
+        this.tapListener = null;    // (x, y) in model coordinates; while set, taps place instead of draw
+        this.drawingEnabled = true; // false: one finger or the left mouse button does nothing (zoom and pan still work)
+        this.viewListener = null;   // called when zoom changes
+        this.pointers = new Map();
+        this.gesture = null;
+        this.spaceDown = false;
+        this.frameRequested = false;
+        this.render = this.render.bind(this);
+        this.attachInput();
     }
 
-    registerHandlers() {
-        var hasTouch = ('createTouch' in document) || ('ontouchstart' in window);
-        this.drawStart = this.drawStart.bind(this);
-        this.drawStop = this.drawStop.bind(this);
-        this.handleMouseWheel = this.handleMouseWheel.bind(this);
-        this.handleMouseDown = this.handleMouseDown.bind(this);
-        this.handleMouseMove = this.handleMouseMove.bind(this);
-        this.handleMouseUp = this.handleMouseUp.bind(this);
+    // space kept free for the floating panels when fitting the model
+    get fitMargins() { return {top: 72, right: 76, bottom: 80, left: 16}; }
+    get minScale() { return this.fitScale * 0.5; }
+    get maxScale() { return this.fitScale * 8; }
 
-        this.canvas.addEventListener("mousemove", this.handleMouseMove);
-        this.canvas.addEventListener("mouseup", this.handleMouseUp);
-        this.canvas.addEventListener("wheel", this.handleMouseWheel);
-        this.canvas.addEventListener("mousedown", this.handleMouseDown);
-
-        if(hasTouch) {
-            this.handleTouchMove = this.handleTouchMove.bind(this);
-            this.canvas.addEventListener('touchstart', this.drawStart, true);
-            this.canvas.addEventListener('touchmove', this.handleTouchMove, true);
-            this.canvas.addEventListener('touchend', this.drawStop, true);
-        }
-    }
-
-    handleMouseDown(event) {
-        if(event.button == 1) {
-            event.preventDefault();
-            this.moving = true;
-            var lastCoors= this.getCoors(event);
-            this.lastCoors = {
-                x: lastCoors.x/this.zoomFactor - this.offset.x,
-                y: lastCoors.y/this.zoomFactor - this.offset.y};
-        } else {
-            this.drawStart(event);
-        }
-    }
-
-    handleMouseMove(event) {
-        if(this.moving) {
-            event.preventDefault();
-            var coors = this.getCoors(event);
-            this.offset.x = coors.x/this.zoomFactor - this.lastCoors.x; 
-            this.offset.y = coors.y/this.zoomFactor - this.lastCoors.y;
-            this.drawContent();
-        } else {
-            this.drawMove(event);
-        }
-    }
-
-    handleMouseUp(event) {
-        if(this.moving) {
-            this.moving = false;
-        } else {
-            this.drawStop(event);
-        }
-    }
-
-    handleMouseWheel(event) {
-        this.zoomFactor-=event.deltaY * 0.005; 
-        if(this.zoomFactor < 0.1) {
-            this.zoomFactor = 0.1;
-        }
-        this.drawContent();
-    }
-
-    handleTouchMove(event) {
-        var toolPaletteDiv = document.getElementById('toolPalette');
-        if(event.touches.length == 2) { 
-            
-            event.preventDefault(); 
-            var touch0 = this.getCoors(event.touches[0]);
-            var touch1 = this.getCoors(event.touches[1]);
-            var dist = Math.hypot(touch0.x - touch1.x, touch0.y - touch1.y);
-            
-            if(this.pinchGesture == null) {
-                var lastCoors= touch0;
-                this.pinchGesture = { 
-                    dist: dist, 
-                    lastZoomFactor: this.zoomFactor,
-                    startCoordinates: {
-                        x: lastCoors.x/this.zoomFactor - this.offset.x, 
-                        y: lastCoors.y/this.zoomFactor - this.offset.y}
-                    };
-                this.offset.x = this.pinchGesture.startCoordinates.x;
-                this.offset.y = this.pinchGesture.startCoordinates.y;
-            } else {
-                this.zoomFactor = this.pinchGesture.lastZoomFactor * dist/this.pinchGesture.dist;
-                var coors = this.getCoors(event);
-                this.offset.x = coors.x/this.zoomFactor - this.pinchGesture.startCoordinates.x; 
-                this.offset.y = coors.y/this.zoomFactor - this.pinchGesture.startCoordinates.y;
-                
-            }
-            this.drawContent();
-        } else { 
-            this.drawMove(event); 
-        }
-
-    }
-
-
-    getCoors(e) {
-        var source = e.touches ? e.touches[0] : e;
-        var rect = this.canvas.getBoundingClientRect();
-        var scaleX = this.canvas.width / rect.width;
-        var scaleY = this.canvas.height / rect.height; 
-        return {
-            x: (source.clientX - rect.left) * scaleX,
-            y: (source.clientY - rect.top) * scaleY
-        };
-    };
-
-    drawStart(event) {
-        this.drawing = true;
-        var coors = this.getCoors(event);
-        this.lastCoors = coors;
-        this.pointHistory.push(coors);
-        console.log("start drawing");
-        if (!this.animationFrameHandle) {
-            console.log("start animation");
-            this.animationFrameHandle = requestAnimationFrame(this.drawContent);
-        }
-    }
-
-    drawMove(event) {
-        if(this.drawing) {
-            var coors = this.getCoors(event);
-            this.pointHistory.push(coors);
-
-            if(this.model) {
-                var hexpencolor = this.rgbToHex(this.pencolor);
-                this.leds.forEach(element => { 
-                    var transformedPoint = {
-                        x: this.transformMatrix.a * element.x + this.transformMatrix.c * element.y + this.transformMatrix.e,
-                        y: this.transformMatrix.b * element.x + this.transformMatrix.d * element.y + this.transformMatrix.f,
-                    };
-                    var distance = Math.hypot(coors.x - transformedPoint.x, coors.y - transformedPoint.y);
-                    if(distance < (this.pensize * this.dpi) && element.color != hexpencolor) {
-                        element.color = hexpencolor;
-                        if(this.changeListener) {
-                            this.changeListener(element.id, this.pencolor);
-                        }
-                    }
-                });
-            }
-            if (!this.animationFrameHandle) {
-                console.log("start animation");
-                this.animationFrameHandle = requestAnimationFrame(this.drawContent);
-            }
-        }
-    }
-
-    drawStop(event) {
-        this.drawing = false;
-        this.pinchGesture = null;
-        console.log("stop drawing");
-    }
-
-    set newPenColor(color) {
-        this.pencolor = this.hexToRgb(color);
-    }
-
-    set ledModel(model) {
+    setModel(model) {
         this.model = model;
         this.leds = model.getLEDs();
-        this.offset = {x: (window.innerWidth - this.marginright) / 2 - (this.model.getDimensions().width/2), y: (window.innerHeight ) / 2 - (this.model.getDimensions().height/2)};
-        this.drawContent();
-    }
-
-    plotLine(start, end, curDistance, distance) {
-
-        var lineLength = Math.hypot(end.x - start.x, end.y - start.y);
-        var step = lineLength / 50;
-        var i = 0;
-
-        if(lineLength <= 0 ) { return 0;}
-
-        while (i <= lineLength) {
-            var t = Math.min(1, i / lineLength);
-            var x = start.x + (end.x - start.x) * t;
-            var y = start.y + (end.y - start.y) * t;
-            this.context.fillStyle = "rgba(" + this.pencolor.r + "," + this.pencolor.g + "," + this.pencolor.b + "," + ((1.0/distance) * (curDistance+i)) + ")";
-            this.context.beginPath();
-            this.context.arc(x, y, (this.pensize / 2) * this.dpi, 0, Math.PI*2);
-            this.context.fill();
-            i += step;
+        if (this.userMovedView) {
+            this.requestRender();
+        } else {
+            this.fit();
         }
-        return lineLength;
     }
 
-    drawLEDs() {
-        this.context.lineWidth = 1;
-        this.context.font = '10px serif';
-        this.context.textAlign = "center"; 
-        var boxWidth = 10;
-        var boxHeight = 10;
-        
-        this.leds.forEach(element => {
-            var colorRGB = this.hexToRgb(element.color);
-            if(element.color != '#000000') {
-                // create glow effect
-                // could also be done by setting a shadowBlur of 15 and offsetX/Y = 0 but that is too slow
-                this.context.beginPath();
-                var radgrad = this.context.createRadialGradient(element.x,element.y,1,element.x,element.y,15);
-                radgrad.addColorStop(0, 'rgba(' + colorRGB.r + ',' + colorRGB.g + ','+colorRGB.b+',.3)');
-                radgrad.addColorStop(1, 'rgba(' + colorRGB.r + ',' + colorRGB.g + ','+colorRGB.b+',0)');
-                this.context.fillStyle = radgrad;
-                this.context.arc(element.x, element.y, 15, 0, 360);
-                this.context.fill();
+    resize() {
+        var centre = (this.model && this.width) ? this.screenToModel({x: this.width / 2, y: this.height / 2}) : null;
+        this.dpr = window.devicePixelRatio || 1;
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = Math.round(this.width * this.dpr);
+        this.canvas.height = Math.round(this.height * this.dpr);
+        if (this.userMovedView && centre) {
+            // keep what was in the middle of the screen in the middle
+            var screen = this.modelToScreen(centre);
+            this.view.x += this.width / 2 - screen.x;
+            this.view.y += this.height / 2 - screen.y;
+            this.requestRender();
+        } else {
+            this.fit();
+        }
+    }
+
+    fit() {
+        if (!this.model) { return; }
+        var dim = this.model.getDimensions();
+        var m = this.fitMargins;
+        var availableWidth = Math.max(50, this.width - m.left - m.right);
+        var availableHeight = Math.max(50, this.height - m.top - m.bottom);
+        var scale = Math.min(availableWidth / dim.width, availableHeight / dim.height, 1.6);
+        this.fitScale = scale;
+        this.view = {
+            scale: scale,
+            x: m.left + (availableWidth - dim.width * scale) / 2,
+            y: m.top + (availableHeight - dim.height * scale) / 2
+        };
+        this.userMovedView = false;
+        this.viewChanged();
+    }
+
+    zoomAt(x, y, factor) {
+        var scale = clamp(this.view.scale * factor, this.minScale, this.maxScale);
+        var k = scale / this.view.scale;
+        // keep the point under (x, y) where it is
+        this.view.x = x - (x - this.view.x) * k;
+        this.view.y = y - (y - this.view.y) * k;
+        this.view.scale = scale;
+        this.userMovedView = true;
+        this.viewChanged();
+    }
+
+    zoomBy(factor) {
+        this.zoomAt(this.width / 2, this.height / 2, factor);
+    }
+
+    panBy(dx, dy) {
+        this.view.x += dx;
+        this.view.y += dy;
+        this.userMovedView = true;
+        this.viewChanged();
+    }
+
+    viewChanged() {
+        if (this.viewListener) { this.viewListener(this.view.scale / this.fitScale); }
+        this.requestRender();
+    }
+
+    modelToScreen(p) {
+        var x = this.mirror ? this.model.getDimensions().width - p.x : p.x;
+        return {x: x * this.view.scale + this.view.x, y: p.y * this.view.scale + this.view.y};
+    }
+
+    screenToModel(p) {
+        var x = (p.x - this.view.x) / this.view.scale;
+        if (this.mirror) { x = this.model.getDimensions().width - x; }
+        return {x: x, y: (p.y - this.view.y) / this.view.scale};
+    }
+
+    ledRadius() {
+        return clamp(6 * this.view.scale, 3.5, 14);
+    }
+
+    // ---- input: Pointer Events cover mouse, touch and pen ----
+
+    attachInput() {
+        var canvas = this.canvas;
+        canvas.addEventListener('pointerdown', e => this.onPointerDown(e));
+        canvas.addEventListener('pointermove', e => this.onPointerMove(e));
+        canvas.addEventListener('pointerup', e => this.onPointerUp(e, false));
+        canvas.addEventListener('pointercancel', e => this.onPointerUp(e, true));
+        canvas.addEventListener('wheel', e => this.onWheel(e), {passive: false});
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+        window.addEventListener('keydown', e => {
+            if (e.code == 'Space' && !e.repeat && e.target == document.body) {
+                this.spaceDown = true;
+                canvas.classList.add('can-pan');
+                e.preventDefault();
             }
-            this.context.beginPath();
-            this.context.fillStyle = element.color;
-            var contrast = Math.round(((colorRGB.r * 299) + (colorRGB.g * 587) + (colorRGB.b * 114)) /1000);
-            this.context.fillRect(element.x-(boxWidth/2), element.y-(boxHeight/2), boxWidth, boxHeight);
-            this.context.rect(element.x-(boxWidth/2), element.y-(boxHeight/2), boxWidth, boxHeight);
-            if(contrast > 125) {
-                this.context.fillStyle = "black";
-            } else {
-                this.context.fillStyle = "white";
+        });
+        window.addEventListener('keyup', e => {
+            if (e.code == 'Space') {
+                this.spaceDown = false;
+                canvas.classList.remove('can-pan');
             }
-            this.context.fillText(element.id, element.x, element.y+(boxHeight/2)-1);
-            this.context.stroke();
         });
     }
 
-    drawContent(timestamp) {
+    pointerPosition(e) {
+        var rect = this.canvas.getBoundingClientRect();
+        return {x: e.clientX - rect.left, y: e.clientY - rect.top};
+    }
 
-        if(this.animationFrameHandle && this.pointHistory.length > 0) {
-            window.requestAnimationFrame(this.drawContent);
-        } else {
-            console.log("stop animation");
-            this.animationFrameHandle = null;
+    pinchState() {
+        var [a, b] = Array.from(this.pointers.values());
+        return {distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), centre: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}};
+    }
+
+    onPointerDown(e) {
+        var p = this.pointerPosition(e);
+        var isMouse = e.pointerType == 'mouse';
+        if (isMouse && e.button != 0 && e.button != 1 && e.button != 2) { return; }
+        this.canvas.setPointerCapture(e.pointerId);
+        this.pointers.set(e.pointerId, p);
+
+        // mouse: middle or right button, or Space + left button, pans
+        if (isMouse && (e.button == 1 || e.button == 2 || this.spaceDown)) {
+            e.preventDefault();
+            this.gesture = {type: 'pan', last: p};
+            this.canvas.classList.add('panning');
+            return;
         }
-
-
-        this.context.clearRect(0,0, this.canvas.width, this.canvas.height);
-
-        if(this.model) {
-            this.context.save();        
-            this.context.translate( (window.innerWidth*this.dpi) / 2, (window.innerHeight*this.dpi) / 2 );
-            this.context.scale(this.zoomFactor * ((this.mirror) ? -1 : 1), this.zoomFactor);
-            this.context.translate( -window.innerWidth / 2 + this.offset.x, -window.innerHeight / 2 + this.offset.y );
-            this.transformMatrix = this.context.getTransform();
-            this.model.drawModel(this.context);
-            this.drawLEDs();
-            this.context.restore();
-        }
-
-        if(this.pointHistory.length > 0) {
-           
-            var x = this.pointHistory.length;
-            
-            var lastpoint = this.pointHistory[0];
-            var distance = 0;
-
-            var diffX, diffY;
-            for (var i = 0; i < this.pointHistory.length; i++) {
-                distance += Math.hypot(this.pointHistory[i].x - lastpoint.x, this.pointHistory[i].y - lastpoint.y);
-            }            
-            var curDistance = 0;
-            for (var i = 0; i < this.pointHistory.length; i++) {
-                if(i > 0) {
-                    curDistance += this.plotLine(lastpoint, this.pointHistory[i], curDistance, distance);
-                }
-
-                if(!this.pointHistory[i].timestamp) {
-                    this.pointHistory[i].timestamp = timestamp;
-                }
-
-                lastpoint = this.pointHistory[i];
+        if (this.pointers.size == 1) {
+            if (this.tapListener) {
+                this.gesture = {type: 'tap', start: p, moved: false};
+            } else if (!this.drawingEnabled) {
+                this.gesture = {type: 'idle'};
+            } else {
+                this.gesture = {type: 'draw', last: p};
+                this.addTrailPoint(p, true);
+                this.paintAlong(p, p);
             }
+        } else if (this.pointers.size == 2) {
+            // a second finger turns the gesture into pinch zoom + pan
+            var pinch = this.pinchState();
+            this.gesture = {type: 'pinch', distance: pinch.distance, centre: pinch.centre,
+                            scale: this.view.scale, x: this.view.x, y: this.view.y};
         }
+    }
 
-        if(timestamp) {
-            this.pointHistory = this.pointHistory.filter(function(value){ 
-                return (timestamp - value.timestamp) < 500;
+    onPointerMove(e) {
+        if (!this.pointers.has(e.pointerId)) { return; }
+        var p = this.pointerPosition(e);
+        this.pointers.set(e.pointerId, p);
+        var g = this.gesture;
+        if (!g) { return; }
+
+        if (g.type == 'pan') {
+            this.panBy(p.x - g.last.x, p.y - g.last.y);
+            g.last = p;
+        } else if (g.type == 'draw') {
+            // coalesced events give all points of a fast stroke, not just one per frame
+            var events = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+            events.forEach(event => {
+                var q = this.pointerPosition(event);
+                this.paintAlong(g.last, q);
+                this.addTrailPoint(q, false);
+                g.last = q;
+            });
+        } else if (g.type == 'tap') {
+            if (Math.hypot(p.x - g.start.x, p.y - g.start.y) > 10) { g.moved = true; }
+        } else if (g.type == 'pinch' && this.pointers.size >= 2) {
+            var pinch = this.pinchState();
+            var scale = clamp(g.scale * pinch.distance / g.distance, this.minScale, this.maxScale);
+            var k = scale / g.scale;
+            // the model point that was between the fingers stays between them
+            this.view.x = pinch.centre.x - (g.centre.x - g.x) * k;
+            this.view.y = pinch.centre.y - (g.centre.y - g.y) * k;
+            this.view.scale = scale;
+            this.userMovedView = true;
+            this.viewChanged();
+        }
+    }
+
+    onPointerUp(e, cancelled) {
+        if (!this.pointers.has(e.pointerId)) { return; }
+        this.pointers.delete(e.pointerId);
+        var g = this.gesture;
+        if (g && g.type == 'tap' && !g.moved && !cancelled && this.pointers.size == 0) {
+            var m = this.screenToModel(g.start);
+            this.tapListener(Math.round(m.x), Math.round(m.y));
+        }
+        if (g && g.type == 'pan') {
+            this.canvas.classList.remove('panning');
+        }
+        if (this.pointers.size == 0) {
+            this.gesture = null;
+        } else if (g && g.type == 'pinch') {
+            this.gesture = {type: 'idle'}; // one finger left after a pinch: ignore it until lifted
+        }
+    }
+
+    onWheel(e) {
+        e.preventDefault();
+        var p = this.pointerPosition(e);
+        var delta = e.deltaY * (e.deltaMode == 1 ? 16 : e.deltaMode == 2 ? 100 : 1);
+        // a trackpad pinch arrives as ctrl + wheel with small steps
+        this.zoomAt(p.x, p.y, Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015)));
+    }
+
+    // light up all LEDs touched by the brush moving from a to b (screen coordinates)
+    paintAlong(a, b) {
+        var reach = this.brushSize / 2 + this.ledRadius();
+        var hex = rgbToHex(this.penColor);
+        this.leds.forEach(led => {
+            if (led.color != hex && distanceToSegment(this.modelToScreen(led), a, b) <= reach) {
+                led.color = hex;
+                if (this.changeListener) { this.changeListener(led.id, Object.assign({}, this.penColor)); }
+            }
+        });
+    }
+
+    addTrailPoint(p, startsStroke) {
+        var c = this.penColor;
+        // an "off" stroke (eraser) would be invisible on the dark background: show it light gray
+        var color = c.r + c.g + c.b == 0 ? '200,200,200' : c.r + ',' + c.g + ',' + c.b;
+        this.trail.push({x: p.x, y: p.y, time: performance.now(), start: startsStroke, color: color});
+        this.requestRender();
+    }
+
+    // ---- rendering ----
+
+    requestRender() {
+        if (!this.frameRequested) {
+            this.frameRequested = true;
+            requestAnimationFrame(this.render);
+        }
+    }
+
+    render() {
+        this.frameRequested = false;
+        var ctx = this.context, dpr = this.dpr;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        if (!this.model) { return; }
+
+        var v = this.view;
+        var width = this.model.getDimensions().width;
+        ctx.setTransform(dpr * v.scale * (this.mirror ? -1 : 1), 0, 0, dpr * v.scale,
+                         dpr * (v.x + (this.mirror ? width * v.scale : 0)), dpr * v.y);
+        this.model.drawModel(ctx);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.drawLEDs(ctx);
+        this.drawTrail(ctx);
+    }
+
+    drawLEDs(ctx) {
+        var r = this.ledRadius();
+        var positions = this.leds.map(led => this.modelToScreen(led));
+
+        // glow of the lit LEDs, added up like light
+        ctx.globalCompositeOperation = 'lighter';
+        this.leds.forEach((led, i) => {
+            if (led.color == '#000000') { return; }
+            var c = hexToRgb(led.color), p = positions[i];
+            var glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4.5);
+            glow.addColorStop(0, 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',0.55)');
+            glow.addColorStop(0.35, 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',0.18)');
+            glow.addColorStop(1, 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(p.x - r * 4.5, p.y - r * 4.5, r * 9, r * 9);
+        });
+        ctx.globalCompositeOperation = 'source-over';
+
+        this.leds.forEach((led, i) => {
+            var p = positions[i];
+            var lit = led.color != '#000000';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
+            ctx.fillStyle = lit ? led.color : '#0f1424';
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = lit ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.28)';
+            ctx.stroke();
+            if (lit) {
+                ctx.beginPath();
+                ctx.arc(p.x - r * 0.25, p.y - r * 0.25, r * 0.4, 0, 2 * Math.PI);
+                ctx.fillStyle = 'rgba(255,255,255,0.55)';
+                ctx.fill();
+            }
+            if (led.id === this.highlightId) {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r + 6, 0, 2 * Math.PI);
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#7cc4ff';
+                ctx.stroke();
+            }
+        });
+
+        if (this.showNumbers || this.tapListener) {
+            var size = clamp(r * 1.7, 9, 13);
+            ctx.font = '600 ' + size + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.lineJoin = 'round';
+            this.leds.forEach((led, i) => {
+                var p = positions[i];
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = 'rgba(8, 12, 24, 0.85)';
+                ctx.strokeText(led.id, p.x, p.y - r - 3);
+                ctx.fillStyle = '#e8ecf5';
+                ctx.fillText(led.id, p.x, p.y - r - 3);
             });
         }
     }
 
-    hexToRgb(hex) {
-        var result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-        return result ? {
-            r: parseInt(result[1], 16),
-            g: parseInt(result[2], 16),
-            b: parseInt(result[3], 16)
-        } : null;
-    }
-
-    rgbToHex(color) {
-        return "#" + ((1 << 24) + (color.r << 16) + (color.g << 8) + color.b).toString(16).slice(1);
+    drawTrail(ctx) {
+        var now = performance.now();
+        this.trail = this.trail.filter(p => now - p.time < TRAIL_MS);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = this.brushSize;
+        for (var i = 1; i < this.trail.length; i++) {
+            var a = this.trail[i - 1], b = this.trail[i];
+            if (b.start) { continue; }
+            var alpha = 0.5 * (1 - (now - b.time) / TRAIL_MS);
+            ctx.strokeStyle = 'rgba(' + b.color + ',' + alpha.toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+        }
+        if (this.trail.length == 1) {
+            var only = this.trail[0];
+            ctx.beginPath();
+            ctx.arc(only.x, only.y, this.brushSize / 2, 0, 2 * Math.PI);
+            ctx.fillStyle = 'rgba(' + only.color + ',' + (0.5 * (1 - (now - only.time) / TRAIL_MS)).toFixed(3) + ')';
+            ctx.fill();
+        }
+        if (this.trail.length > 0) { this.requestRender(); }
     }
 }
 
+// ---------------------------------------------------------------------------
+// Connection to the board
+// ---------------------------------------------------------------------------
 
-class LEDModel {
-
-    getLEDs() {
-        return [{x: 150, y: 70, id:0, color: '#000000'},{x: 173, y: 75, id:25, color: '#000000'},{x: 208, y: 93, id:24, color: '#000000'},
-                {x: 233, y: 120, id:23, color: '#000000'},{x: 248, y: 150, id:22, color: '#000000'},{x: 262, y: 185, id:21, color: '#000000'},
-                {x: 268, y: 213, id:34, color: '#000000'},{x: 270, y: 239, id:20, color: '#000000'},{x: 268, y: 275, id:19, color: '#000000'},
-                {x: 264, y: 305, id:18, color: '#000000'},{x: 254, y: 333, id:17, color: '#000000'},{x: 240, y: 365, id:16, color: '#000000'},
-                {x: 223, y: 395, id:15, color: '#000000'},{x: 196, y: 415, id:14, color: '#000000'},{x: 170, y: 428, id:13, color: '#000000'},
-                {x: 140, y: 428, id:12, color: '#000000'},{x: 105, y: 415, id:11, color: '#000000'},{x: 82, y: 401, id:10, color: '#000000'},
-                {x: 65, y: 380, id:9, color: '#000000'},{x: 53, y: 355, id:8, color: '#000000'},{x: 38, y: 312, id:7, color: '#000000'},
-                {x: 33, y: 283, id:42, color: '#000000'},{x: 30, y: 264, id:6, color: '#000000'},{x: 32, y: 225, id:5, color: '#000000'},
-                {x: 34, y: 200, id:4, color: '#000000'},{x: 40, y: 175, id:3, color: '#000000'},{x: 58, y: 130, id:2, color: '#000000'},
-                {x: 75, y: 105, id:27, color: '#000000'},{x: 100, y: 85, id:1, color: '#000000'},{x: 125, y: 75, id:26, color: '#000000'},
-                // top row
-                {x: 50, y: 160, id:28, color: '#000000'}, {x: 80, y: 160, id:29, color: '#000000'}, {x: 120, y: 160, id:30, color: '#000000'},
-                {x: 160, y: 160, id:31, color: '#000000'}, {x: 200, y: 160, id:32, color: '#000000'}, {x: 240 , y: 160, id:33, color: '#000000'},
-                // middle row
-                {x: 42, y: 250, id:41, color: '#000000'},{x: 74, y: 250, id:40, color: '#000000'},{x: 104, y: 250, id:39, color: '#000000'},
-                {x: 144, y: 250, id:38, color: '#000000'},{x: 184, y: 250, id:37, color: '#000000'},{x: 224, y: 250, id:36, color: '#000000'},
-                {x: 260, y: 250, id:35, color: '#000000'},
-                // bottom row
-                {x: 48, y: 340, id:43, color: '#000000'},{x: 74, y: 340, id:44, color: '#000000'},{x: 109, y: 340, id:45, color: '#000000'},
-                {x: 144, y: 340, id:46, color: '#000000'},{x: 184, y: 340, id:47, color: '#000000'},{x: 214, y: 340, id:48, color: '#000000'},
-                {x: 250, y: 340, id:49, color: '#000000'}];
-    }
-
-    getDimensions() {
-        return { height: 500, width: 300 };
-    }
-
-    drawModel(context) {
-        context.strokeStyle = 'black';
-        context.beginPath();
-        context.lineWidth = 3;
-        context.ellipse(150, 250, 120, 180, 0, 0, 2 * Math.PI);
-
-        context.moveTo(47, 160);
-        context.lineTo(254, 160);
-
-        context.moveTo(30, 250);
-        context.lineTo(270, 250);
-
-        context.moveTo(47, 340);
-        context.lineTo(254, 340);
-
-        context.stroke();
-    }
-
-}
-
-
-class WebSocketConnection  {
+class WebSocketConnection {
 
     constructor() {
-        this.reconnectInterval= 5000;
+        this.reconnectInterval = 1000;
         this.reconnected = false;
         this.instance = null;
         this.url = null;
@@ -651,240 +1060,579 @@ class WebSocketConnection  {
         this.onmessage = function() {};
     }
 
-    open(url) {        
+    open(url) {
         this.url = url;
-        console.log('[WS]: Open connection ' + this.url);
         this.instance = new WebSocket(this.url);
         var that = this;
-        this.instance.onopen = function (ev) {
-            if (that.reconnected) {
-                console.log('[WS]: Reconnected.');
-            } else {
-                console.log('[WS]: Connected')
-            }
+        this.instance.onopen = function(ev) {
+            console.log(that.reconnected ? '[WS]: Reconnected' : '[WS]: Connected');
             that.connected = true;
             that.onopen(ev);
-        }
-
-        this.instance.onmessage = function(data, flags) {
-            console.log("[WS]: onmessage")
-            that.onmessage(data, flags);
-        }
-
+        };
+        this.instance.onmessage = function(ev) {
+            that.onmessage(ev);
+        };
         this.instance.onclose = function(e) {
-            console.log("[WS]: onclose: " + e);
-            this.connected = false;
-            switch (e){
-                case 1000:
-                    console.log("[WS]: Closed");
-                    break;
-                default:
-                    that.reconnect(e);
-                    break;
-            }
+            console.log('[WS]: closed, code ' + e.code);
+            that.connected = false;
+            // a browser always fires close after an error, so reconnecting here covers both
+            that.reconnect();
             that.onclose(e);
-        }
-
+        };
         this.instance.onerror = function(e) {
-            console.log("[WS]: onerror: " + e);
-            this.connected = false;
-            switch (e.code){
-                case 'ECONNREFUSED':
-                    that.reconnect(e);
-                    break;
-                default:
-                    that.onerror(e);
-                    break;
-            }
-        }
+            that.connected = false;
+            that.onerror(e);
+        };
     }
 
     send(content) {
-        if(this.connected) {
+        if (this.connected && this.instance.readyState === WebSocket.OPEN) {
             this.instance.send(content);
         }
     }
 
-    reconnect(e) {
-        console.log(`[WS]: Reconnecting in ${this.reconnectInterval / 1000} seconds.`);
+    reconnect() {
         var that = this;
         setTimeout(function() {
-            console.log("[WS]: Reconnecting...");
             that.reconnected = true;
             that.open(that.url);
         }, this.reconnectInterval);
     }
-
 }
 
+const hostname = location.host;
+const lightCanvas = new LightCanvas(document.getElementById('canvas'));
+const wsclient = new WebSocketConnection();
 
-    var hostname = location.host;
-    const pickerColors = ['#1edc00', '#ff0000', '#0000ff', '#000000', '#ee82ee', '#ffb428', '#6a93b0', '#2f4538', '#FAF0E6', '#FF8C00', '#9932CC', '#2cc6e6', '#d052ab', '#95494b', '#c6a9bc', '#daacfe', '#513f3f', '#faf0e7'];
-    const penSizes = [40, 30, 20];
+// LED changes are collected and sent together, at most every SEND_INTERVAL_MS:
+// one message "id=1&r=..&g=..&b=..;id=2&r=.." instead of one message per LED
+const SEND_INTERVAL_MS = 40;
+const MAX_COMMANDS_PER_MESSAGE = 50;
+var pendingChanges = new Map();
+var sendTimer = null;
 
-    var canvas = document.getElementById('drawCanvas');
-    var canvasDraw = new CanvasDraw(canvas);
-    canvasDraw.registerHandlers();
-    canvasDraw.ledModel = new LEDModel();
-    var wsclient = new WebSocketConnection();
-    wsclient.open("ws://" + hostname + "/ws");
-    wsclient.onopen = function() { document.getElementById('offline-indicator').classList.add('hideElement'); };
-    wsclient.onclose = function() { document.getElementById('offline-indicator').classList.remove('hideElement'); };
-    wsclient.onerror = function() { document.getElementById('offline-indicator').classList.remove('hideElement'); };
-    wsclient.onmessage = function (event) {
-            const data = new URLSearchParams(event.data);
-            var hexcolor = canvasDraw.rgbToHex({r: parseInt(data.get('r')), g: parseInt(data.get('g')), b: parseInt(data.get('b'))});
-            canvasDraw.leds.find(x => x.id == data.get('id')).color = hexcolor;
-            canvasDraw.drawContent();
-        }
-
-    canvasDraw.changeListener = (id, color) => {wsclient.send("id=" + id + "&r=" + color.r + "&g=" + color.g + "&b=" + color.b);}
-    
-    var paletteColors = [canvasDraw.rgbToHex(canvasDraw.pencolor), '#902C02', '#046002', '#070758', '#606820', '#FAF0E6'];
-    var paletteActive = 0;
-    var socket = null;
-
-    function switchActive(index, color) {
-        document.getElementById('currentcolor' + paletteActive).classList.remove('activeColor'); 
-        paletteActive = index; 
-        canvasDraw.newPenColor = paletteColors[index];
-        document.getElementById('currentcolor' + paletteActive).classList.add('activeColor');
+function queueLedChange(id, color) {
+    pendingChanges.set(id, color);
+    if (!sendTimer) {
+        sendTimer = setTimeout(sendLedChanges, SEND_INTERVAL_MS);
     }
+}
 
-    function createPalette() {
-        var paletteDiv = document.getElementById('colorPalette'); 
-        paletteColors.forEach((color, index) => {
-            let colorDiv = document.createElement("div");
-            colorDiv.id="currentcolor" + index;
-            colorDiv.className="colorbox";
-            colorDiv.style.backgroundColor = color;
-            colorDiv.addEventListener('click', function() { pencolor=color; });
-            let switcher = document.createElement("div");
-            switcher.className='chcolor';
-            switcher.innerHTML='<svg version="1.1" viewBox="0 0 16 16"  xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><polygon style="fill:rgb(151, 151, 151); stroke:black" points="1,13 0,16 3,15 16,2 14,0 "/></svg>';
-            colorDiv.appendChild(switcher);
-            switcher.addEventListener('click', function() { switchActive(index); document.getElementById('colorPicker').classList.toggle('hideElement');});
-            colorDiv.addEventListener('click', function() { switchActive(index);});
-            paletteDiv.appendChild(colorDiv);
-        });
-        document.getElementById('currentcolor'+paletteActive).classList.add('activeColor');
+function sendLedChanges() {
+    sendTimer = null;
+    var commands = [];
+    for (const [id, color] of pendingChanges) {
+        commands.push("id=" + id + "&r=" + color.r + "&g=" + color.g + "&b=" + color.b);
+        pendingChanges.delete(id);
+        if (commands.length >= MAX_COMMANDS_PER_MESSAGE) { break; }
     }
-
-    function createColorPicker() {
-        var paletteDiv = document.getElementById('colorPicker'); 
-        pickerColors.forEach(color => {
-            let colorDiv = document.createElement("div");
-            colorDiv.className="color-item";
-            colorDiv.style.backgroundColor = color;
-            colorDiv.addEventListener('click', function() {
-                canvasDraw.newPenColor = color;
-                paletteColors[paletteActive] = color; 
-                paletteDiv.classList.toggle('hideElement');
-                document.getElementById('currentcolor'+paletteActive).style.backgroundColor = color;
-            });
-            paletteDiv.appendChild(colorDiv);
-        });
+    if (commands.length > 0) {
+        wsclient.send(commands.join(";"));
     }
-
-    function resize() {
-        let dpi = window.devicePixelRatio || 1;
-        canvas.width = window.innerWidth * dpi;
-        canvas.height = window.innerHeight * dpi;
-        canvas.style.width = window.innerWidth + 'px';
-        canvas.style.height = window.innerHeight + 'px';
-        canvasDraw.drawContent();
+    if (pendingChanges.size > 0) {
+        sendTimer = setTimeout(sendLedChanges, SEND_INTERVAL_MS);
     }
+}
 
-    function createTools() {
-        var toolPaletteDiv = document.getElementById('toolPalette'); 
-        penSizes.forEach((size) => {
-            let penDiv = document.createElement("div");
-            penDiv.style.width  = size + 'px';
-            penDiv.style.height = size + 'px';
-            penDiv.classList.add('penselector');
-            if(size == canvasDraw.pensize) {
-                penDiv.classList.add('activePen');
-            }
-            toolPaletteDiv.appendChild(penDiv);
-            penDiv.addEventListener('click', function() { 
-                document.querySelector(".activePen").classList.remove('activePen');
-                canvasDraw.pensize = size; 
-                penDiv.classList.add('activePen');
-            });
-        });
-
-    }
-
-
-    function toggleMenu() {
-        document.getElementById('menuNav').classList.toggle('active');
-        document.getElementById('menubutton').classList.toggle('active');
-    }
-
-    async function loadInitialLedStatus () {
+async function loadInitialLedStatus() {
+    try {
         let response = await fetch('http://' + hostname + '/status');
         let data = await response.json();
-        console.log(data);
         data.data.forEach(element => {
-            var hexcolor = canvasDraw.rgbToHex(element);
-            canvasDraw.leds.find(x => x.id == element.id).color = hexcolor;
+            var led = lightCanvas.leds.find(x => x.id == element.id);
+            if (led) {
+                led.color = rgbToHex(element);
+            }
         });
-        canvasDraw.drawContent();
+        lightCanvas.requestRender();
+    } catch (e) {
+        console.log("could not load LED status: " + e);
     }
+}
 
+function setAllLeds(color) {
+    lightCanvas.leds.forEach(led => {
+        led.color = rgbToHex(color);
+        queueLedChange(led.id, color);
+    });
+    lightCanvas.requestRender();
+}
 
-    function allBlack() {
-        canvasDraw.leds.forEach((element, i) => {
-            element.color = '#000000';
-            setTimeout(() => {
-                wsclient.send("id=" + element.id + "&r=0&g=0&b=0");
-            }, i*20);            
+// ---- connection status ----
+
+var statusTimer = setTimeout(() => showStatus('Connecting…'), 1500);
+
+function showStatus(text) {
+    document.getElementById('statusText').textContent = text;
+    document.getElementById('status').hidden = false;
+}
+
+wsclient.onopen = function() {
+    clearTimeout(statusTimer);
+    document.getElementById('status').hidden = true;
+    // after a (re)connect the board may have changed or restarted: reload the LED colors
+    loadInitialLedStatus();
+};
+wsclient.onclose = function() { showStatus('Offline – reconnecting…'); };
+// changes made in other browsers, forwarded by the board: "id=1&r=..&g=..&b=..;id=2&r=.."
+wsclient.onmessage = function(event) {
+    String(event.data).split(';').forEach(command => {
+        const data = new URLSearchParams(command);
+        var led = lightCanvas.leds.find(x => x.id == data.get('id'));
+        var color = {r: parseInt(data.get('r')), g: parseInt(data.get('g')), b: parseInt(data.get('b'))};
+        if (led && !isNaN(color.r) && !isNaN(color.g) && !isNaN(color.b)) {
+            led.color = rgbToHex(color);
+        }
+    });
+    lightCanvas.requestRender();
+};
+
+// ---------------------------------------------------------------------------
+// Colors and brush
+// ---------------------------------------------------------------------------
+
+const PICKER_COLORS = ['#1edc00', '#ff0000', '#0000ff', '#ffffff', '#ee82ee', '#ffb428', '#6a93b0', '#2f4538', '#faf0e6', '#ff8c00',
+                       '#9932cc', '#2cc6e6', '#d052ab', '#95494b', '#c6a9bc', '#daacfe', '#513f3f', '#ffd700'];
+const DEFAULT_PALETTE = ['#b80400', '#902c02', '#046002', '#070758', '#606820', '#faf0e6'];
+const BRUSH_SIZES = [36, 24, 12];
+
+var palette = loadSetting('palette', DEFAULT_PALETTE, v => Array.isArray(v) && v.length == DEFAULT_PALETTE.length && v.every(hexToRgb));
+var activeSlot = 0;         // ERASER_SLOT while erasing
+const ERASER_SLOT = -1;
+
+function renderPalette() {
+    var container = document.getElementById('palette');
+    container.replaceChildren();
+    var eraser = document.createElement('button');
+    eraser.className = 'swatch eraser' + (activeSlot == ERASER_SLOT ? ' active' : '');
+    eraser.setAttribute('aria-label', 'Eraser (turn LEDs off)');
+    eraser.title = 'Eraser: turn LEDs off';
+    eraser.innerHTML = '<svg class="icon" viewBox="0 0 24 24"><path d="M7 21h13M4.5 14.5l9-9a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 19H8l-3.5-3.5a1 1 0 0 1 0-1.4zM9.5 9.5l6 6"/></svg>';
+    eraser.addEventListener('click', () => selectSlot(ERASER_SLOT));
+    palette.forEach((color, index) => {
+        var swatch = document.createElement('button');
+        swatch.className = 'swatch' + (index == activeSlot ? ' active' : '');
+        swatch.style.backgroundColor = color;
+        swatch.setAttribute('aria-label', 'Color ' + (index + 1) + (index == activeSlot ? ' (selected, click to change)' : ''));
+        swatch.title = index == activeSlot ? 'Change this color' : 'Use this color';
+        swatch.innerHTML = '<span class="edit"><svg class="icon" viewBox="0 0 24 24"><path d="M4 20l4-1 10-10-3-3L5 16z"/></svg></span>';
+        swatch.addEventListener('click', () => {
+            if (index == activeSlot) {
+                togglePicker();
+            } else {
+                selectSlot(index);
+            }
         });
-        canvasDraw.drawContent();
-        toggleMenu();
-    }
+        container.appendChild(swatch);
+    });
+    container.appendChild(eraser);
+}
 
-    async function showSettings() {
+function selectSlot(index) {
+    activeSlot = index;
+    lightCanvas.penColor = index == ERASER_SLOT ? {r: 0, g: 0, b: 0} : hexToRgb(palette[index]);
+    document.getElementById('picker').hidden = true;
+    renderPalette();
+}
+
+function setSlotColor(color) {
+    palette[activeSlot] = color.toLowerCase();
+    saveSetting('palette', palette);
+    selectSlot(activeSlot);
+}
+
+function togglePicker() {
+    var picker = document.getElementById('picker');
+    picker.hidden = !picker.hidden;
+    document.getElementById('customColor').value = palette[activeSlot];
+}
+
+function createPicker() {
+    var container = document.getElementById('pickerColors');
+    PICKER_COLORS.forEach(color => {
+        var swatch = document.createElement('button');
+        swatch.className = 'swatch';
+        swatch.style.backgroundColor = color;
+        swatch.setAttribute('aria-label', color);
+        swatch.addEventListener('click', () => setSlotColor(color));
+        container.appendChild(swatch);
+    });
+    document.getElementById('customColor').addEventListener('change', e => setSlotColor(e.target.value));
+}
+
+function createBrushes() {
+    var container = document.getElementById('brushes');
+    var current = loadSetting('brush', 24, v => BRUSH_SIZES.includes(v));
+    lightCanvas.brushSize = current;
+    BRUSH_SIZES.forEach(size => {
+        var button = document.createElement('button');
+        button.className = 'brush' + (size == current ? ' active' : '');
+        button.setAttribute('aria-label', 'Brush size ' + size);
+        button.title = 'Brush size';
+        var dot = document.createElement('span');
+        dot.style.width = dot.style.height = Math.round(size * 0.75) + 'px';
+        button.appendChild(dot);
+        button.addEventListener('click', () => {
+            container.querySelectorAll('.brush').forEach(b => b.classList.remove('active'));
+            button.classList.add('active');
+            lightCanvas.brushSize = size;
+            saveSetting('brush', size);
+        });
+        container.appendChild(button);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Menu, zoom controls and device info
+// ---------------------------------------------------------------------------
+
+function setMenuOpen(open) {
+    document.getElementById('menu').classList.toggle('open', open);
+    document.getElementById('menuButton').setAttribute('aria-expanded', open);
+}
+
+function toggleMenu() {
+    setMenuOpen(!document.getElementById('menu').classList.contains('open'));
+}
+
+function setToggle(action, on) {
+    document.querySelector('[data-action="' + action + '"]').setAttribute('aria-checked', on);
+}
+
+const menuActions = {
+    mirror: () => {
+        lightCanvas.mirror = !lightCanvas.mirror;
+        setToggle('mirror', lightCanvas.mirror);
+        lightCanvas.requestRender();
+    },
+    numbers: () => {
+        lightCanvas.showNumbers = !lightCanvas.showNumbers;
+        setToggle('numbers', lightCanvas.showNumbers);
+        saveSetting('numbers', lightCanvas.showNumbers);
+        lightCanvas.requestRender();
+    },
+    alloff: () => { setAllLeds({r: 0, g: 0, b: 0}); setMenuOpen(false); },
+    map: () => { setMenuOpen(false); startMapping(); },
+    calibrate: () => { setMenuOpen(false); startCalibration(); },
+    settings: () => { setMenuOpen(false); showSettings(); }
+};
+
+async function showSettings() {
+    var dialog = document.getElementById('settingsDialog');
+    dialog.showModal();
+    try {
         let response = await fetch('http://' + hostname + '/settings');
         let data = await response.json();
-        document.getElementById('setting_value_chipid').innerHTML = data["chip id"];
-        document.getElementById('setting_value_ssid').innerHTML = data.ssid;
-        document.getElementById('setting_value_ip').innerHTML = data.ip;
-        document.getElementById('setting_value_mac').innerHTML = data.mac;
-        document.getElementById('setting_value_leds').innerHTML = data.leds;
-        document.getElementById('setting_value_datapin').innerHTML = data["data pin"];
-        var hours = Math.floor(data.uptime / 3600000);
-        var minutes = Math.floor((data.uptime % 3600000) / 60000);
-        var seconds = Math.floor(((data.uptime % 360000) % 60000) / 1000);
-        var uptime =  hours + "h " + minutes + "m " +  seconds + 's';
-        document.getElementById('setting_value_uptime').innerHTML = uptime;
-        document.getElementsByTagName('settings')[0].classList.toggle('active');
+        document.getElementById('setting_chipid').textContent = data["chip id"];
+        document.getElementById('setting_ssid').textContent = data.ssid;
+        document.getElementById('setting_ip').textContent = data.ip;
+        document.getElementById('setting_mac').textContent = data.mac;
+        document.getElementById('setting_leds').textContent = data.leds;
+        document.getElementById('setting_datapin').textContent = data["data pin"];
+        var seconds = Math.floor(data.uptime / 1000);
+        document.getElementById('setting_uptime').textContent =
+            Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm ' + (seconds % 60) + 's';
+    } catch (e) {
+        document.getElementById('setting_chipid').textContent = 'Board not reachable';
     }
+}
 
-    window.addEventListener('resize', resize, false);
-    
-    window.addEventListener('load', function () {
-        resize();
-        createPalette();
-        createColorPicker();
-        createTools();
-        canvasDraw.drawContent();
+// ---------------------------------------------------------------------------
+// LED layout: positions mapped with "Map LEDs", stored on the board
+// ---------------------------------------------------------------------------
 
-        document.body.addEventListener('touchmove', function (event) {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-            }, { passive: false }); 
+var savedLayout = [];
 
+function applyLayout(layout) {
+    savedLayout = layout;
+    lightCanvas.setModel(new LEDModel(layout));
+    loadInitialLedStatus();
+}
 
-        document.getElementById('action_mirror').addEventListener('click', (e) => {e.preventDefault(); canvasDraw.mirror=!canvasDraw.mirror; canvasDraw.drawContent(); toggleMenu();});
-        document.getElementById('action_alloff').addEventListener('click', (e) => {e.preventDefault(); allBlack();});
-        document.getElementById('action_settings').addEventListener('click', (e) => {e.preventDefault(); showSettings(); toggleMenu();});
-        document.getElementById('action_closesettings').addEventListener('click', (e) => {e.preventDefault(); document.getElementsByTagName('settings')[0].classList.toggle('active');});
-        document.getElementById('menubutton').addEventListener('click', (e) => {e.preventDefault(); toggleMenu();});
-        
-        loadInitialLedStatus();
-    }, false);
+async function loadLayout() {
+    try {
+        let response = await fetch('http://' + hostname + '/layout');
+        if (response.ok) {
+            applyLayout(await response.json());
+        }
+    } catch (e) {
+        console.log("could not load LED layout: " + e);
+    }
+}
 
-    </script> 
+async function saveLayout(layout) {
+    let response = await fetch('http://' + hostname + '/layout', {
+        method: 'POST',
+        body: new URLSearchParams({layout: layout.length > 0 ? JSON.stringify(layout) : ''})
+    });
+    if (!response.ok) {
+        throw new Error(await response.text());
+    }
+}
+
+// Mapping: the board lights one LED at a time (white), the user taps where it is in the drawing
+const MAP_COLOR = {r: 255, g: 255, b: 255};
+var mapping = null; // {index, positions: Map id -> [x, y]}
+
+function setMappingMode(on) {
+    document.getElementById('mapper').hidden = !on;
+    document.getElementById('brushes').hidden = on;
+    document.getElementById('zoom').hidden = on;
+    document.getElementById('picker').hidden = true;
+    lightCanvas.canvas.classList.toggle('mapping', on);
+    lightCanvas.tapListener = on ? mapTap : null;
+    if (!on) { lightCanvas.highlightId = null; }
+}
+
+function startMapping() {
+    if (calibration) { return; }
+    mapping = {index: 0, positions: new Map(savedLayout.map(([id, x, y]) => [id, [x, y]]))};
+    setMappingMode(true);
+    setAllLeds({r: 0, g: 0, b: 0});
+    showMappingStep();
+}
+
+function showMappingStep() {
+    var leds = lightCanvas.leds;
+    var led = leds[mapping.index];
+    leds.forEach(l => { l.color = '#000000'; });
+    led.color = rgbToHex(MAP_COLOR);
+    lightCanvas.highlightId = led.id;
+    queueLedChange(led.id, MAP_COLOR);
+    lightCanvas.requestRender();
+    document.getElementById('mapperText').textContent =
+        'LED ' + led.id + ' (' + (mapping.index + 1) + '/' + leds.length + ') is lit: tap its position' +
+        (mapping.positions.has(led.id) ? ' (placed before)' : '');
+    document.getElementById('mapperBack').disabled = mapping.index == 0;
+}
+
+function gotoMappingStep(index) {
+    var led = lightCanvas.leds[mapping.index];
+    queueLedChange(led.id, {r: 0, g: 0, b: 0});
+    if (index >= lightCanvas.leds.length) {
+        finishMapping(true);
+        return;
+    }
+    mapping.index = Math.max(0, index);
+    showMappingStep();
+}
+
+function mapTap(x, y) {
+    var led = lightCanvas.leds[mapping.index];
+    led.x = x;
+    led.y = y;
+    mapping.positions.set(led.id, [x, y]);
+    gotoMappingStep(mapping.index + 1);
+}
+
+async function finishMapping(save) {
+    var layout = save ? Array.from(mapping.positions, ([id, [x, y]]) => [id, x, y]).sort((a, b) => a[0] - b[0]) : savedLayout;
+    mapping = null;
+    setMappingMode(false);
+    if (save) {
+        try {
+            await saveLayout(layout);
+        } catch (e) {
+            alert('Could not save the LED layout on the board: ' + e.message);
+        }
+    }
+    applyLayout(layout);
+    setAllLeds({r: 0, g: 0, b: 0});
+}
+
+function resetMapping() {
+    if (confirm('Forget all mapped LED positions and go back to the default layout?')) {
+        mapping.positions.clear();
+        finishMapping(true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Color calibration: gamma, white balance, brightness and current limit on the board
+// ---------------------------------------------------------------------------
+
+const COLOR_DEFAULTS = {gamma: 2.2, red: 255, green: 176, blue: 240, brightness: 255, maxMilliamps: 250};
+const COLOR_KEYS = Object.keys(COLOR_DEFAULTS);
+const TEST_COLORS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff', '#ffffff', '#ff8000'];
+var calibration = null; // {saved, current, drawing, pattern}
+var colorUpdateTimer = null;
+
+function formatColorValue(key, value) {
+    if (key == 'gamma') { return Number(value).toFixed(2); }
+    if (key == 'brightness') { return Math.round(value / 255 * 100) + '%'; }
+    if (key == 'maxMilliamps') { return value + ' mA'; }
+    return String(value);
+}
+
+function showColorSettings(settings) {
+    COLOR_KEYS.forEach(key => {
+        document.getElementById('cal_' + key).value = settings[key];
+        document.getElementById('cal_' + key + '_value').textContent = formatColorValue(key, settings[key]);
+    });
+}
+
+async function postColorSettings(settings, save) {
+    var body = new URLSearchParams();
+    COLOR_KEYS.forEach(key => body.set(key, settings[key]));
+    if (save) { body.set('save', '1'); }
+    let response = await fetch('http://' + hostname + '/color', {method: 'POST', body: body});
+    if (!response.ok) { throw new Error(await response.text()); }
+}
+
+// live preview: send the slider values at most every 120 ms
+function scheduleColorUpdate() {
+    if (colorUpdateTimer) { return; }
+    colorUpdateTimer = setTimeout(() => {
+        colorUpdateTimer = null;
+        if (calibration) {
+            postColorSettings(calibration.current, false).catch(e => console.log('color update failed: ' + e));
+        }
+    }, 120);
+}
+
+function setTestPattern(pattern) {
+    calibration.pattern = pattern;
+    document.querySelectorAll('#calPatterns button').forEach(b => b.classList.toggle('active', b.dataset.pattern == pattern));
+    lightCanvas.leds.forEach((led, i) => {
+        var color;
+        if (pattern == 'white') {
+            color = '#ffffff';
+        } else if (pattern == 'gray') {
+            var level = Math.round(255 * ((i % 8) + 1) / 8);   // 8 brightness steps, repeated
+            color = rgbToHex({r: level, g: level, b: level});
+        } else if (pattern == 'colors') {
+            color = TEST_COLORS.concat(palette)[i % (TEST_COLORS.length + palette.length)];
+        } else {
+            color = calibration.drawing[i];
+        }
+        led.color = color.toLowerCase();
+        queueLedChange(led.id, hexToRgb(color));
+    });
+    lightCanvas.requestRender();
+}
+
+function setCalibrationMode(on) {
+    document.getElementById('calibration').hidden = !on;
+    document.body.classList.toggle('calibrating', on);
+    document.getElementById('brushes').hidden = on;
+    document.getElementById('picker').hidden = true;
+    lightCanvas.drawingEnabled = !on;
+}
+
+async function startCalibration() {
+    if (mapping) { return; }
+    var settings = Object.assign({}, COLOR_DEFAULTS);
+    try {
+        let response = await fetch('http://' + hostname + '/color');
+        if (response.ok) {
+            let data = await response.json();
+            COLOR_KEYS.forEach(key => { if (key in data) { settings[key] = data[key]; } });
+        }
+    } catch (e) {
+        alert('Could not read the color settings from the board.');
+        return;
+    }
+    calibration = {saved: settings, current: Object.assign({}, settings), drawing: lightCanvas.leds.map(l => l.color), pattern: null};
+    showColorSettings(settings);
+    setCalibrationMode(true);
+    setTestPattern('white');
+}
+
+async function finishCalibration(save) {
+    var c = calibration;
+    calibration = null;
+    clearTimeout(colorUpdateTimer);
+    colorUpdateTimer = null;
+    try {
+        // Cancel: go back to the saved values (the preview may have changed them)
+        await postColorSettings(save ? c.current : c.saved, save);
+    } catch (e) {
+        alert('Could not ' + (save ? 'save' : 'restore') + ' the color settings on the board: ' + e.message);
+    }
+    setCalibrationMode(false);
+    // put the drawing back
+    lightCanvas.leds.forEach((led, i) => {
+        led.color = c.drawing[i];
+        queueLedChange(led.id, hexToRgb(c.drawing[i]));
+    });
+    lightCanvas.requestRender();
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+lightCanvas.changeListener = queueLedChange;
+lightCanvas.viewListener = factor => {
+    document.getElementById('zoomLevel').textContent = Math.round(factor * 100) + '%';
+};
+lightCanvas.showNumbers = loadSetting('numbers', false, v => typeof v == 'boolean');
+setToggle('numbers', lightCanvas.showNumbers);
+lightCanvas.resize();
+lightCanvas.setModel(new LEDModel());
+window.addEventListener('resize', () => lightCanvas.resize());
+
+renderPalette();
+selectSlot(0);
+createPicker();
+createBrushes();
+
+document.getElementById('menuButton').addEventListener('click', toggleMenu);
+document.querySelectorAll('#menu [data-action]').forEach(item => {
+    item.addEventListener('click', () => menuActions[item.dataset.action]());
+});
+// close menu and color picker when interacting elsewhere
+document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#menu, #menuButton')) { setMenuOpen(false); }
+    if (!e.target.closest('#picker, #palette')) { document.getElementById('picker').hidden = true; }
+});
+
+document.getElementById('zoomIn').addEventListener('click', () => lightCanvas.zoomBy(1.25));
+document.getElementById('zoomOut').addEventListener('click', () => lightCanvas.zoomBy(0.8));
+document.getElementById('zoomLevel').addEventListener('click', () => lightCanvas.fit());
+document.getElementById('zoomFit').addEventListener('click', () => lightCanvas.fit());
+window.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input, dialog')) { return; }
+    if (e.key == '+' || e.key == '=') { lightCanvas.zoomBy(1.25); }
+    else if (e.key == '-') { lightCanvas.zoomBy(0.8); }
+    else if (e.key == '0') { lightCanvas.fit(); }
+    else if (e.key == 'Escape') { setMenuOpen(false); document.getElementById('picker').hidden = true; }
+});
+
+document.getElementById('settingsClose').addEventListener('click', () => document.getElementById('settingsDialog').close());
+document.getElementById('settingsDialog').addEventListener('click', e => {
+    // a click on the backdrop is reported on the dialog itself, but outside its box
+    var box = e.target.getBoundingClientRect();
+    if (e.target.id == 'settingsDialog' && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) {
+        e.target.close();
+    }
+});
+
+document.getElementById('mapperBack').addEventListener('click', () => gotoMappingStep(mapping.index - 1));
+document.getElementById('mapperSkip').addEventListener('click', () => gotoMappingStep(mapping.index + 1));
+document.getElementById('mapperSave').addEventListener('click', () => finishMapping(true));
+document.getElementById('mapperCancel').addEventListener('click', () => finishMapping(false));
+document.getElementById('mapperReset').addEventListener('click', resetMapping);
+
+COLOR_KEYS.forEach(key => {
+    document.getElementById('cal_' + key).addEventListener('input', e => {
+        var value = key == 'gamma' ? parseFloat(e.target.value) : parseInt(e.target.value);
+        calibration.current[key] = value;
+        document.getElementById('cal_' + key + '_value').textContent = formatColorValue(key, value);
+        scheduleColorUpdate();
+    });
+});
+document.querySelectorAll('#calPatterns button').forEach(b => b.addEventListener('click', () => setTestPattern(b.dataset.pattern)));
+document.getElementById('calDefaults').addEventListener('click', () => {
+    calibration.current = Object.assign({}, COLOR_DEFAULTS);
+    showColorSettings(calibration.current);
+    scheduleColorUpdate();
+});
+document.getElementById('calCancel').addEventListener('click', () => finishCalibration(false));
+document.getElementById('calSave').addEventListener('click', () => finishCalibration(true));
+
+wsclient.open("ws://" + hostname + "/ws");
+loadLayout();
+    </script>
 </body>
 </html>
