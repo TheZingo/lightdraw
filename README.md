@@ -29,7 +29,7 @@ It could be used for example for season related objects like Easter eggs, Christ
 
 Every release on the [Releases page](https://github.com/TheZingo/lightdraw/releases) has the firmware for a standard ESP32 board (esp32dev, 4 MB flash) attached:
 
-- `lightdraw-esp32dev-merged.bin`: complete image for a first install. Flash it at offset `0x0`, for example right in the browser (Chrome or Edge) with the [ESP web flasher](https://espressif.github.io/esptool-js/), or with `esptool.py --chip esp32 write_flash 0x0 lightdraw-esp32dev-merged.bin`. This also clears saved Wi-Fi, LED layout and color settings.
+- `lightdraw-esp32dev-merged.bin`: complete image for a first install. Flash it at offset `0x0`, for example right in the browser (Chrome or Edge) with the [ESP web flasher](https://espressif.github.io/esptool-js/), or with `esptool.py --chip esp32 write_flash 0x0 lightdraw-esp32dev-merged.bin`. This also clears saved Wi-Fi, LED layout, color settings, palette and drawing.
 - `lightdraw-esp32dev-firmware.bin`: the application only, for updating a board that already runs LightDraw. Flash it at offset `0x10000`; saved settings are kept.
 
 Builds of the latest code (not released yet) can be downloaded from the "Artifacts" section of the runs under [Actions](https://github.com/TheZingo/lightdraw/actions).
@@ -37,11 +37,13 @@ Builds of the latest code (not released yet) can be downloaded from the "Artifac
 ## Controls
 
 - **Draw**: drag with the mouse, a finger or a pen over the LEDs to light them in the selected color
-- **Colors**: pick one of the six colors on the right; tap the selected color again to change it. The eraser below the colors turns the LEDs you draw over off
+- **Colors**: pick one of the six colors on the right; tap the selected color again to change it. The colors are stored on the board, so every browser shows the same palette. The eraser below the colors turns the LEDs you draw over off
 - **Zoom**: mouse wheel or trackpad pinch (zooms where the pointer is), two-finger pinch on touch screens, the `-` / `+` buttons or keys
 - **Move**: drag with the middle or right mouse button, Space + drag, or two fingers on touch screens
 - **Fit to screen**: the fit button, a click on the zoom percentage, or the `0` key
 - **Menu**: mirror view, LED numbers, all off, map LEDs, device info
+
+The board remembers the drawing: it is stored a few seconds after the last change and lit again when the board is switched on.
 
 ## Color Calibration
 
@@ -93,7 +95,7 @@ The current model is a Christmas tree (pole with four branches). By default its 
 
 ### Map the LEDs
 
-To place the LEDs where they really are, open the menu and choose **Map LEDs**. The board lights one LED at a time in white; tap where it is in the drawing and the next one lights up. **Skip** keeps an LED where it is (e.g. one you cannot see), **Back** goes to the previous one, **Save** stores the positions on the board so every browser uses them, and **Reset** goes back to the default layout.
+To place the LEDs where they really are, open the menu and choose **Map LEDs**. The board lights one LED at a time in white; tap where it is in the drawing and the next one lights up. Your drawing comes back when mapping ends. **Skip** keeps an LED where it is (e.g. one you cannot see), **Back** goes to the previous one, **Save** stores the positions on the board so every browser uses them, and **Reset** goes back to the default layout.
 
 ## Testing the Interface Locally
 

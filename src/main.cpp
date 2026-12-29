@@ -27,6 +27,11 @@
 #define WS_MAX_MESSAGE 2048
 // Longest accepted LED layout (JSON); the settings storage holds strings up to about 4000 bytes
 #define LAYOUT_MAX_LENGTH 3500
+// Longest accepted color palette (JSON list of "#rrggbb"); the page has 6 colors, about 60 bytes
+#define PALETTE_MAX_LENGTH 200
+// The drawing is stored this long after the last LED change, so it comes back after a restart.
+// Waiting for a pause writes the flash once per drawing session instead of on every stroke.
+#define LED_SAVE_DELAY_MS 5000
 
 // Set to 1 to log every LED command on the serial monitor (slows down drawing)
 #define LIGHTDRAW_DEBUG 0
@@ -42,6 +47,9 @@ CRGBArray<NUM_LEDS> leds;
 CRGBArray<NUM_LEDS> ledsOut;
 // Set by the web handlers (async_tcp task), consumed by loop(): FastLED.show() is only called from loop()
 volatile bool ledsChanged = false;
+// Set by setLED() together with the time of the change; loop() stores the drawing once changes have paused
+volatile bool ledsUnsaved = false;
+volatile uint32_t lastLedChangeMs = 0;
 
 // ---- Color correction: makes the LEDs look like the colors on the screen ----
 // Screen colors are gamma encoded (128 looks about 22% bright), LEDs are linear (128 = 50% light).
@@ -114,7 +122,53 @@ void showLEDs()
 void setLED(int id, int red, int green, int blue)
 {
     leds[id] = CRGB(constrain(red, 0, 255), constrain(green, 0, 255), constrain(blue, 0, 255));
+    lastLedChangeMs = millis();
     ledsChanged = true;
+    ledsUnsaved = true;
+}
+
+// The colors last written to NVS, to skip writing the same drawing again
+CRGB savedLeds[NUM_LEDS];
+
+// The drawing is kept in NVS as one blob of NUM_LEDS * 3 bytes (r, g, b per LED).
+// A blob of another size (e.g. saved with a different NUM_LEDS) is ignored and the LEDs start off.
+void loadLEDState()
+{
+    Preferences prefs;
+    if (prefs.begin("lightdraw", true))
+    {
+        if (prefs.getBytesLength("leds") == sizeof(CRGB) * NUM_LEDS)
+        {
+            prefs.getBytes("leds", leds.leds, sizeof(CRGB) * NUM_LEDS);
+        }
+        prefs.end();
+    }
+    memcpy(savedLeds, leds.leds, sizeof(savedLeds)); // all off if nothing was stored
+}
+
+// Called from loop(). The web handlers may change leds while it is copied; such a change sets
+// ledsUnsaved again (it is cleared before copying), so it is stored with the next save.
+void saveLEDState()
+{
+    ledsUnsaved = false;
+    CRGB current[NUM_LEDS];
+    memcpy(current, leds.leds, sizeof(current));
+    if (memcmp(current, savedLeds, sizeof(current)) == 0)
+    {
+        return; // drawn and undone again: nothing to write
+    }
+    Preferences prefs;
+    prefs.begin("lightdraw", false);
+    bool ok = prefs.putBytes("leds", current, sizeof(current)) == sizeof(current);
+    prefs.end();
+    if (ok)
+    {
+        memcpy(savedLeds, current, sizeof(current));
+    }
+    else
+    {
+        Serial.println(F("Could not store the LED colors"));
+    }
 }
 
 extern const uint8_t files_favicon_start[] asm("_binary_html_favicon_ico_start");
@@ -126,8 +180,6 @@ const char *PARAM_ID = "id";
 const char *PARAM_RED = "red";
 const char *PARAM_GREEN = "green";
 const char *PARAM_BLUE = "blue";
-
-void clearLEDs();
 
 // Double reset detection: a flag in flash is set at boot and cleared DRD_TIMEOUT_MS later.
 // If it is still set at the next boot, the board was reset again within that time.
@@ -304,6 +356,9 @@ void setup()
     loadColorSettings(colorSettings);
     pendingColorSettings = colorSettings;
     applyColorSettings(colorSettings);
+    // show the last drawing right away, also while WiFi connects or the setup portal is open
+    loadLEDState();
+    showLEDs();
 
     Serial.begin(115200);
 
@@ -455,6 +510,56 @@ void setup()
                   request->send(ok ? 200 : 500, "text/plain", ok ? "OK" : "could not save layout");
               });
 
+    // The page's color palette, so every browser offers the same colors (JSON text ["#rrggbb", ...]).
+    // Like the layout the board only keeps it; the page checks it when loading.
+    server.on("/palette", HTTP_GET, [](AsyncWebServerRequest *request)
+              {
+                  Preferences prefs;
+                  String palette;
+                  if (prefs.begin("lightdraw", true))
+                  {
+                      palette = prefs.getString("palette", "");
+                      prefs.end();
+                  }
+                  if (palette.isEmpty())
+                  {
+                      request->send(404, "text/plain", "no palette saved");
+                      return;
+                  }
+                  request->send(200, "application/json", palette);
+              });
+
+    // POST palette=<json> saves the palette, an empty value goes back to the built-in one
+    server.on("/palette", HTTP_POST, [](AsyncWebServerRequest *request)
+              {
+                  if (!request->hasParam("palette", true))
+                  {
+                      request->send(400, "text/plain", "set palette parameter");
+                      return;
+                  }
+                  String palette = request->getParam("palette", true)->value();
+                  if (palette.length() > PALETTE_MAX_LENGTH)
+                  {
+                      request->send(400, "text/plain", "palette too long");
+                      return;
+                  }
+                  // it is sent back as JSON to every page: only allow what a list of color strings contains
+                  for (size_t i = 0; i < palette.length(); i++)
+                  {
+                      if (!strchr("[]\",# 0123456789abcdefABCDEF", palette[i]))
+                      {
+                          request->send(400, "text/plain", "invalid palette");
+                          return;
+                      }
+                  }
+                  Preferences prefs;
+                  prefs.begin("lightdraw", false);
+                  bool ok = palette.isEmpty() ? (prefs.remove("palette") || !prefs.isKey("palette"))
+                                              : prefs.putString("palette", palette) == palette.length();
+                  prefs.end();
+                  request->send(ok ? 200 : 500, "text/plain", ok ? "OK" : "could not save palette");
+              });
+
     // Color correction settings, see ColorSettings
     server.on("/color", HTTP_GET, [](AsyncWebServerRequest *request)
               {
@@ -518,9 +623,6 @@ void setup()
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
 
     server.begin();
-
-    clearLEDs();
-    delay(1000);
 }
 
 void loop()
@@ -551,6 +653,12 @@ void loop()
         ws.cleanupClients();
     }
 
+    // signed: the handlers may set lastLedChangeMs after now was read
+    if (ledsUnsaved && (int32_t)(now - lastLedChangeMs) >= LED_SAVE_DELAY_MS)
+    {
+        saveLEDState();
+    }
+
     static bool doubleResetCleared = false;
     if (!doubleResetCleared && now >= DRD_TIMEOUT_MS)
     {
@@ -559,13 +667,4 @@ void loop()
     }
 
     delay(1);
-}
-
-void clearLEDs()
-{
-    for (int i = 0; i < NUM_LEDS; i++)
-    {
-        leds[i] = CRGB::Black;
-    }
-    showLEDs();
 }

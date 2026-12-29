@@ -1196,7 +1196,10 @@ const PICKER_COLORS = ['#1edc00', '#ff0000', '#0000ff', '#ffffff', '#ee82ee', '#
 const DEFAULT_PALETTE = ['#b80400', '#902c02', '#046002', '#070758', '#606820', '#faf0e6'];
 const BRUSH_SIZES = [36, 24, 12];
 
-var palette = loadSetting('palette', DEFAULT_PALETTE, v => Array.isArray(v) && v.length == DEFAULT_PALETTE.length && v.every(hexToRgb));
+const isPalette = v => Array.isArray(v) && v.length == DEFAULT_PALETTE.length && v.every(c => typeof c == 'string' && hexToRgb(c));
+// The board keeps the palette so every browser has the same colors (localStorage alone is per browser and per address,
+// and the board's address can change). The local copy is shown until the board answers, and used when it cannot.
+var palette = loadSetting('palette', DEFAULT_PALETTE, isPalette);
 var activeSlot = 0;         // ERASER_SLOT while erasing
 const ERASER_SLOT = -1;
 
@@ -1239,6 +1242,38 @@ function setSlotColor(color) {
     palette[activeSlot] = color.toLowerCase();
     saveSetting('palette', palette);
     selectSlot(activeSlot);
+    savePalette();
+}
+
+async function savePalette() {
+    try {
+        let response = await fetch('http://' + hostname + '/palette', {
+            method: 'POST',
+            body: new URLSearchParams({palette: JSON.stringify(palette)})
+        });
+        if (!response.ok) { throw new Error(await response.text()); }
+    } catch (e) {
+        console.log("could not save palette on the board: " + e);
+    }
+}
+
+async function loadPalette() {
+    try {
+        let response = await fetch('http://' + hostname + '/palette');
+        if (response.status == 404) {
+            // nothing on the board yet: hand over colors changed in this browser before the board kept them
+            if (JSON.stringify(palette) != JSON.stringify(DEFAULT_PALETTE)) { savePalette(); }
+            return;
+        }
+        let colors = await response.json();
+        if (isPalette(colors)) {
+            palette = colors.map(c => c.toLowerCase());
+            saveSetting('palette', palette);
+            selectSlot(activeSlot);
+        }
+    } catch (e) {
+        console.log("could not load palette: " + e);
+    }
 }
 
 function togglePicker() {
@@ -1372,7 +1407,7 @@ async function saveLayout(layout) {
 
 // Mapping: the board lights one LED at a time (white), the user taps where it is in the drawing
 const MAP_COLOR = {r: 255, g: 255, b: 255};
-var mapping = null; // {index, positions: Map id -> [x, y]}
+var mapping = null; // {index, positions: Map id -> [x, y], drawing}
 
 function setMappingMode(on) {
     document.getElementById('mapper').hidden = !on;
@@ -1386,7 +1421,8 @@ function setMappingMode(on) {
 
 function startMapping() {
     if (calibration) { return; }
-    mapping = {index: 0, positions: new Map(savedLayout.map(([id, x, y]) => [id, [x, y]]))};
+    mapping = {index: 0, positions: new Map(savedLayout.map(([id, x, y]) => [id, [x, y]])),
+               drawing: new Map(lightCanvas.leds.map(l => [l.id, l.color]))};
     setMappingMode(true);
     setAllLeds({r: 0, g: 0, b: 0});
     showMappingStep();
@@ -1427,6 +1463,7 @@ function mapTap(x, y) {
 
 async function finishMapping(save) {
     var layout = save ? Array.from(mapping.positions, ([id, [x, y]]) => [id, x, y]).sort((a, b) => a[0] - b[0]) : savedLayout;
+    var drawing = mapping.drawing;
     mapping = null;
     setMappingMode(false);
     if (save) {
@@ -1436,8 +1473,15 @@ async function finishMapping(save) {
             alert('Could not save the LED layout on the board: ' + e.message);
         }
     }
-    applyLayout(layout);
-    setAllLeds({r: 0, g: 0, b: 0});
+    // not applyLayout(): its /status reload could arrive before the board has the drawing again
+    savedLayout = layout;
+    lightCanvas.setModel(new LEDModel(layout));
+    // put the drawing back (the board stores it, so it would otherwise be lost after mapping)
+    lightCanvas.leds.forEach(led => {
+        led.color = drawing.get(led.id) || '#000000';
+        queueLedChange(led.id, hexToRgb(led.color));
+    });
+    lightCanvas.requestRender();
 }
 
 function resetMapping() {
@@ -1633,6 +1677,7 @@ document.getElementById('calSave').addEventListener('click', () => finishCalibra
 
 wsclient.open("ws://" + hostname + "/ws");
 loadLayout();
+loadPalette();
     </script>
 </body>
 </html>

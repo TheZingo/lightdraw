@@ -52,6 +52,7 @@ Removed on purpose: `me-no-dev/ESP Async WebServer` (gone from the registry), `l
 **Threads.** HTTP and WebSocket handlers run in the AsyncTCP task; `loop()` runs in the Arduino task. Rule: **only `loop()` calls FastLED** (`show()`, brightness, correction). Handlers only change data and set flags:
 
 - `setLED()` writes `leds[]` and sets `ledsChanged`; `loop()` sends at most every `SHOW_INTERVAL_MS` (15 ms), so changes in between are batched.
+- `setLED()` also sets `ledsUnsaved` and `lastLedChangeMs`; once changes have paused for `LED_SAVE_DELAY_MS` (5 s), `loop()` stores `leds[]` in NVS (`saveLEDState()`, skipped if equal to `savedLeds`, the last stored copy). Saving after a pause instead of on every change keeps flash wear low (one write per drawing session). `setup()` restores and shows it right after FastLED starts, before Wi-Fi.
 - Color settings go through `pendingColorSettings` (guarded by a `portMUX` spinlock) and `colorSettingsChanged`; `loop()` applies them.
 
 **Two LED buffers.** `leds[]` holds the colors as chosen in the page (screen colors; `/status` returns these). `ledsOut[]` is what FastLED sends: `leds[]` through a 256-entry gamma table, built in `applyColorSettings()`. White balance (`setCorrection`), brightness and the current limit (`setMaxPowerInVoltsAndMilliamps`) are applied by FastLED on top.
@@ -65,8 +66,10 @@ Removed on purpose: `me-no-dev/ESP Async WebServer` (gone from the registry), `l
 | `resetflag` | double reset detection |
 | `layout` | mapped LED positions, JSON text (max `LAYOUT_MAX_LENGTH` 3500; NVS strings hold about 4000 bytes) |
 | `gamma`, `balance`, `brightness`, `maxma` | color settings |
+| `palette` | the page's 6 palette colors, JSON text `["#rrggbb", ...]` (max `PALETTE_MAX_LENGTH` 200) |
+| `leds` | the drawing (screen colors), blob of `NUM_LEDS` * 3 bytes; ignored if the size does not match |
 
-A first boot logs `nvs_get_blob len fail: gamma NOT_FOUND`; that is harmless. The `esp_core_dump_flash: Incorrect size of core dump image` line at boot is harmless too.
+A first boot logs `nvs_get_blob len fail: gamma NOT_FOUND` (and the same for `leds`); that is harmless. The `esp_core_dump_flash: Incorrect size of core dump image` line at boot is harmless too.
 
 **Serving the page.** `/` streams the embedded page straight from flash (`beginResponse(..., const uint8_t*, len)` gives an `AsyncProgmemResponse`). Do **not** use `request->send(200, "text/html", (const char*)...)`: it copies the page into a `String`, and once the page outgrew the largest free heap block (35 KB worked, 65 KB did not) the board sent an **empty page** without any error. `embed_txtfiles` appends a terminating 0, hence `end - start - 1`.
 
@@ -80,6 +83,8 @@ A first boot logs `nvs_get_blob len fail: gamma NOT_FOUND`; that is harmless. Th
 | `GET /settings` | chip id, SSID, IP, MAC, uptime (ms), LED count, data pin |
 | `GET /layout` | saved LED positions `[[id, x, y], ...]`, 404 if none |
 | `POST /layout` | form `layout=<json>`; empty value deletes it (back to default) |
+| `GET /palette` | saved palette `["#rrggbb", ...]`, 404 if none |
+| `POST /palette` | form `palette=<json>`, only characters of a list of color strings accepted; empty value deletes it |
 | `GET /color` | `{gamma, red, green, blue, brightness, maxMilliamps, leds}` |
 | `POST /color` | any of those fields; applied immediately, stored only with `save=1` (the page uses unsaved posts for live preview) |
 | `WS /ws` | LED commands, see below |
@@ -104,7 +109,7 @@ Rewritten from scratch in this session; dark theme, floating panels. Main parts 
   - `drawingEnabled = false` blocks drawing (calibration); `tapListener` switches to tap mode (mapping).
 - Sending: `queueLedChange()` collects changes and `sendLedChanges()` sends one batched message at most every 40 ms (max 50 commands). This keeps the message rate low, which is what made the WebSocket reliable.
 - `WebSocketConnection`: reconnects 1 s after any close. Every (re)connect reloads `/status`.
-- Features: palette of 6 colors plus picker (stored in `localStorage` under `lightdraw.*`, as are brush size and LED numbers), brush sizes, mirror, all off, **Map LEDs** (board lights one LED white, the user taps its position; saved via `/layout`), **Color calibration** (test patterns white / gray steps / colors / drawing, sliders posting to `/color`), device info dialog, offline pill.
+- Features: palette of 6 colors plus picker (stored on the board via `/palette` and in `localStorage`; the local copy shows until the board answers, and a custom local palette is uploaded if the board has none yet. Brush size and LED numbers stay in `localStorage` only, under `lightdraw.*`), brush sizes, mirror, all off, **Map LEDs** (board lights one LED white, the user taps its position; saved via `/layout`; the drawing is put back afterwards without reloading `/status`, which could arrive before the board has it again), **Color calibration** (test patterns white / gray steps / colors / drawing, sliders posting to `/color`), device info dialog, offline pill.
 
 ## Testing without hardware
 
@@ -112,7 +117,7 @@ Rewritten from scratch in this session; dark theme, floating panels. Main parts 
 python tools/mock_server.py --port 8765    # http://localhost:8765
 ```
 
-The mock implements every endpoint above, the WebSocket protocol (including batches and forwarding to other clients) and prints each LED change. It reads `interface.html` on every request, so page edits show after a reload. It does **not** reproduce firmware memory limits (see "Serving the page") or the ESP32 frame parsing.
+The mock implements every endpoint above, the WebSocket protocol (including batches and forwarding to other clients) and prints each LED change. It reads `interface.html` on every request, so page edits show after a reload. It keeps the LEDs in memory only (no restore after restarting the mock). It does **not** reproduce firmware memory limits (see "Serving the page") or the ESP32 frame parsing.
 
 Browser tests were done with headless Chrome driven over the DevTools protocol (`chrome.exe --headless=new --remote-debugging-port=9333`) by small Python scripts. Use real input events (`Input.dispatchMouseEvent`, `Input.dispatchTouchEvent` with `Emulation.setTouchEmulationEnabled`), then compare page state (`lightCanvas.leds`, `lightCanvas.view`) with the mock's `/status`, and take screenshots at 1000x800 and 390x780 (device scale 2). These scripts were scratch files and are not in the repo.
 
@@ -120,7 +125,7 @@ On Windows, Python's `ThreadingHTTPServer` lets two processes bind the same port
 
 ## Conventions
 
-- Files use **CRLF** line endings (except `tools/mock_server.py`). Tools that write LF turn every line into a diff; convert back before finishing.
+- Files use **CRLF** line endings (including `tools/mock_server.py`). Tools that write LF turn every line into a diff; convert back before finishing.
 - `interface.html` is UTF-8 (served with `charset=utf-8`).
 - Comments explain why, in the style already in the code; keep the README in sync for user-visible changes.
 - Do not commit without being asked. Nothing from this session is committed yet (all on `main`, working tree only).

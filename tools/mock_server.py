@@ -27,6 +27,7 @@ START = time.time()
 leds = []
 color = {"gamma": 2.2, "red": 255, "green": 176, "blue": 240, "brightness": 255, "maxMilliamps": 250}
 layout = ""  # LED positions saved by "Map LEDs" (JSON text), kept in memory like the board's flash
+palette = ""  # the page's color palette (JSON text)
 leds_lock = threading.Lock()
 ws_clients = set()  # open WebSocket connections (Handler instances), to forward changes like the board
 ws_clients_lock = threading.Lock()
@@ -82,6 +83,10 @@ class Handler(BaseHTTPRequestHandler):
             if not layout:
                 return self.send_body(404, "text/plain", "no layout saved")
             return self.send_body(200, "application/json", layout)
+        if self.path == "/palette":
+            if not palette:
+                return self.send_body(404, "text/plain", "no palette saved")
+            return self.send_body(200, "application/json", palette)
         if self.path == "/settings":
             return self.send_body(200, "application/json", json.dumps({
                 "chip id": "mock", "ssid": "mock-wifi", "ip": self.server.server_address[0],
@@ -90,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(404, "text/plain", "not found")
 
     def do_POST(self):
-        global layout
+        global layout, palette
         length = int(self.headers.get("Content-Length", 0))
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}
         if self.path == "/color":
@@ -104,6 +109,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(400, "text/plain", "set layout parameter")
             layout = form["layout"]
             print(f"layout saved: {layout}" if layout else "layout reset to default")
+            return self.send_body(200, "text/plain", "OK")
+        if self.path == "/palette":
+            if "palette" not in form:
+                return self.send_body(400, "text/plain", "set palette parameter")
+            if len(form["palette"]) > 200 or any(c not in '[]",# 0123456789abcdefABCDEF' for c in form["palette"]):
+                return self.send_body(400, "text/plain", "invalid palette")
+            palette = form["palette"]
+            print(f"palette saved: {palette}" if palette else "palette reset to default")
             return self.send_body(200, "text/plain", "OK")
         if self.path != "/led":
             return self.send_body(404, "text/plain", "not found")
